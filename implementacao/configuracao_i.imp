@@ -1,0 +1,8 @@
+IMPLEMENTATION configuracao_i
+REFINES configuracao
+
+VALUES
+    peso_maximo = 450;
+    andar_maximo = 4
+
+END

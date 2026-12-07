@@ -1,0 +1,258 @@
+IMPLEMENTATION cabine_movimento_i
+REFINES cabine_movimento
+
+SEES configuracao
+
+CONCRETE_VARIABLES
+    andar,
+    direcao,
+    deslocamento,
+    porta,
+    porta_retida,
+    sentido_atendimento,
+    parada_pendente,
+    parada_por_cancelamento,
+    peso,
+    limite_peso_atingido,
+    segundos_porta_aberta,
+    chave_manutencao,
+    manutencao,
+    manutencao_pendente,
+    ultima_visita
+
+INVARIANT
+    andar : 0..andar_maximo &
+    direcao : DIRECOES &
+    deslocamento : NAT &
+    porta : PORTAS &
+    porta_retida : BOOL &
+    sentido_atendimento : DIRECOES &
+    parada_pendente : BOOL &
+    parada_por_cancelamento : BOOL &
+    peso : NAT &
+    limite_peso_atingido : BOOL &
+    segundos_porta_aberta : 0..121 &
+    chave_manutencao : BOOL &
+    manutencao : BOOL &
+    manutencao_pendente : BOOL &
+    ultima_visita : (0..andar_maximo) --> INT
+
+INITIALISATION
+    andar := 0;
+    direcao := parado;
+    deslocamento := 0;
+    porta := fechada;
+    porta_retida := FALSE;
+    sentido_atendimento := parado;
+    parada_pendente := FALSE;
+    parada_por_cancelamento := FALSE;
+    peso := 0;
+    limite_peso_atingido := FALSE;
+    segundos_porta_aberta := 0;
+    chave_manutencao := FALSE;
+    manutencao := FALSE;
+    manutencao_pendente := FALSE;
+    ultima_visita := (0..andar_maximo) * {(-1)}
+
+OPERATIONS
+
+    inserir_chave_manutencao =
+        BEGIN
+            chave_manutencao := TRUE;
+            IF direcao = parado THEN
+                manutencao := TRUE;
+                manutencao_pendente := FALSE;
+                porta_retida := FALSE
+            ELSE
+                manutencao_pendente := TRUE;
+                parada_pendente := TRUE
+            END
+        END;
+
+    remover_chave_manutencao =
+        BEGIN
+            chave_manutencao := FALSE;
+            manutencao := FALSE;
+            manutencao_pendente := FALSE;
+            parada_pendente := parada_por_cancelamento
+        END;
+
+    atualizar_peso(novo_peso) =
+        BEGIN
+            peso := novo_peso;
+            IF peso > peso_maximo THEN
+                limite_peso_atingido := TRUE
+            ELSE
+                limite_peso_atingido := FALSE
+            END
+        END;
+
+    ajustar_peso(delta) =
+        BEGIN
+            peso := peso + delta;
+            IF peso > peso_maximo THEN
+                limite_peso_atingido := TRUE
+            ELSE
+                limite_peso_atingido := FALSE
+            END
+        END;
+
+    avancar_tempo_porta(parar) =
+        BEGIN
+            IF porta = aberta & segundos_porta_aberta < 121 THEN
+                segundos_porta_aberta := segundos_porta_aberta + 1
+            END;
+            IF parar = TRUE THEN
+                parada_por_cancelamento := TRUE;
+                parada_pendente := TRUE
+            END
+        END;
+
+    segurar_porta =
+        BEGIN
+            IF direcao = parado & porta = aberta & manutencao = FALSE THEN
+                porta_retida := TRUE
+            END
+        END;
+
+    liberar_porta =
+        BEGIN porta_retida := FALSE END;
+
+    iniciar_subida =
+        BEGIN
+            direcao := subindo;
+            sentido_atendimento := subindo
+        END;
+
+    iniciar_descida =
+        BEGIN
+            direcao := descendo;
+            sentido_atendimento := descendo
+        END;
+
+    subir(pedido_proximo, pedido_adiante) =
+        BEGIN
+            andar := andar + 1;
+            IF deslocamento < MAXINT THEN
+                deslocamento := deslocamento + 1
+            END;
+            /* andar ja contem o novo pavimento. */
+            IF andar = andar_maximo or parada_pendente = TRUE or
+               pedido_proximo = TRUE or pedido_adiante = FALSE THEN
+                direcao := parado;
+                IF manutencao_pendente = TRUE THEN
+                    manutencao := TRUE;
+                    manutencao_pendente := FALSE
+                END
+            END;
+            parada_pendente := FALSE;
+            parada_por_cancelamento := FALSE
+        END;
+
+    descer(pedido_proximo, pedido_adiante) =
+        BEGIN
+            andar := andar - 1;
+            IF deslocamento < MAXINT THEN
+                deslocamento := deslocamento + 1
+            END;
+            IF parada_pendente = TRUE or
+               pedido_proximo = TRUE or pedido_adiante = FALSE THEN
+                direcao := parado;
+                IF manutencao_pendente = TRUE THEN
+                    manutencao := TRUE;
+                    manutencao_pendente := FALSE
+                END
+            END;
+            parada_pendente := FALSE;
+            parada_por_cancelamento := FALSE
+        END;
+
+    inverter_sentido =
+        BEGIN
+            IF sentido_atendimento = subindo THEN
+                sentido_atendimento := descendo
+            ELSE
+                sentido_atendimento := subindo
+            END
+        END;
+
+    abrir_porta(pedido_subida, pedido_descida) =
+        BEGIN
+            porta := aberta;
+            IF sentido_atendimento = parado & pedido_subida = TRUE THEN
+                sentido_atendimento := subindo
+            ELSIF sentido_atendimento = parado & pedido_descida = TRUE THEN
+                sentido_atendimento := descendo
+            END;
+            ultima_visita(andar) := deslocamento
+        END;
+
+    fechar_porta =
+        BEGIN
+            porta := fechada;
+            segundos_porta_aberta := 0
+        END;
+
+    manter_porta(pedido_subida, pedido_descida) =
+        BEGIN
+            IF sentido_atendimento = parado & pedido_subida = TRUE THEN
+                sentido_atendimento := subindo
+            ELSIF sentido_atendimento = parado & pedido_descida = TRUE THEN
+                sentido_atendimento := descendo
+            END
+        END;
+
+    entrar_em_reposo(sem_pedidos) =
+        BEGIN sentido_atendimento := parado END;
+
+    pendente <-- consultar_parada_pendente =
+        BEGIN pendente := parada_pendente END;
+
+    pavimento_exibido, direcao_exibida <-- consultar_estado =
+        BEGIN
+            pavimento_exibido := andar;
+            direcao_exibida := direcao
+        END;
+
+    total_deslocamento <-- consultar_deslocamento =
+        BEGIN total_deslocamento := deslocamento END;
+
+    peso_atual, alerta_ativo <-- consultar_peso =
+        BEGIN
+            peso_atual := peso;
+            alerta_ativo := limite_peso_atingido
+        END;
+
+    folga <-- consultar_folga =
+        BEGIN folga := peso_maximo - peso END;
+
+    estado_porta, tempo_aberta <-- consultar_porta =
+        BEGIN
+            estado_porta := porta;
+            tempo_aberta := segundos_porta_aberta
+        END;
+
+    chave_inserida, manutencao_ativa, manutencao_aguardando <-- consultar_manutencao =
+        BEGIN
+            chave_inserida := chave_manutencao;
+            manutencao_ativa := manutencao;
+            manutencao_aguardando := manutencao_pendente
+        END;
+
+    visitado, marca <-- consultar_visita(alvo) =
+        BEGIN
+            IF ultima_visita(alvo) /= -1 THEN
+                visitado := TRUE;
+                marca := ultima_visita(alvo)
+            ELSE
+                visitado := FALSE;
+                marca := 0
+            END
+        END;
+
+    sentido_atual, retida <-- consultar_controle =
+        BEGIN
+            sentido_atual := sentido_atendimento;
+            retida := porta_retida
+        END
+END
