@@ -3,9 +3,27 @@ REFINES painel_pedidos
 
 SEES configuracao
 
-VALUES
-    transicao_pedido = { 0 |-> 0 , 1 |-> 1 , 2 |-> 3 , 3 |-> 4 , 4 |-> 0 , 5 |-> 5 } ;
-    transicao_pisca = { 0 |-> 0 , 1 |-> 0 , 2 |-> 1 , 3 |-> 2 , 4 |-> 3 }
+DEFINITIONS
+    /* Relacao entre o estado anterior e o seguinte de um botao. */
+    PASSO_PEDIDO(antigo, seguinte) ==
+        ((antigo = 4 & seguinte = 0) or
+         ((antigo = 2 or antigo = 3) & seguinte = antigo + 1) or
+         ((antigo = 0 or antigo = 1 or antigo = 5) & seguinte = antigo));
+    PASSO_PISCA(antigo, seguinte) ==
+        ((antigo = 0 & seguinte = 0) or
+         (antigo > 0 & seguinte = antigo - 1));
+    PEDIDO_ATIVO(aa) ==
+        (estado_interno(aa) /= 0 or estado_subida(aa) /= 0 or estado_descida(aa) /= 0);
+    PEDIDO_RESTANTE(aa) ==
+        ((estado_interno(aa) /= 0 & estado_interno(aa) /= 4) or
+         (estado_subida(aa) /= 0 & estado_subida(aa) /= 4) or
+         (estado_descida(aa) /= 0 & estado_descida(aa) /= 4));
+    PRESERVAR_INTERNO ==
+        ((# aa . (aa : 0..andar_maximo & estado_interno(aa) = 4)) &
+         not (# aa . (aa : 0..andar_maximo & PEDIDO_RESTANTE(aa))));
+    MENOR_INTERNO(alvo) ==
+        (alvo : 0..andar_maximo & estado_interno(alvo) = 4 &
+         ! aa . (aa : 0..andar_maximo & aa < alvo => estado_interno(aa) /= 4))
 
 /* Estado de um botao:
    0 = sem pedido; 1 = pedido ativo, botao solto;
@@ -29,7 +47,7 @@ INVARIANT
     piscando_interno : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
     piscando_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
     piscando_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    historico_paradas : ( 1 .. 5 ) --> ( 0 .. andar_maximo ) &
+    historico_paradas : ( 0 .. 4 ) --> ( 0 .. andar_maximo ) &
     quantidade_paradas : 0 .. 5 &
     estado_subida ( andar_maximo ) = 0 &
     estado_descida ( 0 ) = 0 &
@@ -43,82 +61,152 @@ INITIALISATION
     piscando_interno := ( 0 .. andar_maximo ) * { 0 } ;
     piscando_subida := ( 0 .. andar_maximo ) * { 0 } ;
     piscando_descida := ( 0 .. andar_maximo ) * { 0 } ;
-    historico_paradas := ( 1 .. 5 ) * { 0 } ;
+    historico_paradas := ( 0 .. 4 ) * { 0 } ;
     quantidade_paradas := 0
 
 LOCAL_OPERATIONS
     /* Contratos pequenos, separados da operacao publica. */
     novo <-- proximo_pedido ( valor ) =
         PRE valor : 0 .. 5 THEN
-            novo := transicao_pedido ( valor )
+            ANY seguinte WHERE
+                seguinte : 0..5 & PASSO_PEDIDO(valor, seguinte) &
+                (valor : 0..4 => seguinte : 0..4) &
+                (valor = 0 => seguinte = 0)
+            THEN
+                novo := seguinte
+            END
+        END ;
+
+    novo <-- proximo_pedido_externo ( valor ) =
+        PRE valor : 0..4 THEN
+            ANY seguinte WHERE
+                seguinte : 0..4 & PASSO_PEDIDO(valor, seguinte) &
+                (valor = 0 => seguinte = 0)
+            THEN
+                novo := seguinte
+            END
         END ;
 
     novo <-- proxima_piscada ( valor ) =
         PRE valor : 0 .. 4 THEN
-            novo := transicao_pisca ( valor )
+            ANY seguinte WHERE
+                seguinte : 0..4 & PASSO_PISCA(valor, seguinte) &
+                (valor = 0 => seguinte = 0)
+            THEN
+                novo := seguinte
+            END
         END ;
 
     candidato <-- escolher_interno_preservado =
         PRE
-            estado_interno : ( 0 .. andar_maximo ) --> ( 0 .. 5 ) &
-            estado_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-            estado_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 )
+            estado_interno : (0..andar_maximo) --> (0..5) &
+            estado_subida : (0..andar_maximo) --> (0..4) &
+            estado_descida : (0..andar_maximo) --> (0..4)
         THEN
-            IF ( # aa . ( aa : 0 .. andar_maximo & estado_interno ( aa ) = 4 ) ) &
-            not ( # aa . ( aa : 0 .. andar_maximo &
-                ( ( estado_interno ( aa ) /= 0 & estado_interno ( aa ) /= 4 ) or
-                 ( estado_subida ( aa ) /= 0 & estado_subida ( aa ) /= 4 ) or
-                 ( estado_descida ( aa ) /= 0 & estado_descida ( aa ) /= 4 ) ) ) ) THEN
-                candidato := min ( { aa | aa : 0 .. andar_maximo & estado_interno ( aa ) = 4 } )
+            IF PRESERVAR_INTERNO THEN
+                ANY escolhido WHERE
+                    escolhido : 0..andar_maximo & MENOR_INTERNO(escolhido)
+                THEN
+                    candidato := escolhido
+                END
             ELSE
-                candidato := - 1
+                candidato := -1
             END
         END ;
 
     atualizar_estados =
         PRE
-            estado_interno : ( 0 .. andar_maximo ) --> ( 0 .. 5 ) &
-            estado_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-            estado_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 )
+            estado_interno : (0..andar_maximo) --> (0..5) &
+            estado_subida : (0..andar_maximo) --> (0..4) &
+            estado_descida : (0..andar_maximo) --> (0..4)
         THEN
-            estado_interno := ( % aa . ( aa : 0 .. andar_maximo | transicao_pedido ( estado_interno ( aa ) ) ) ) ||
-            estado_subida := ( % aa . ( aa : 0 .. andar_maximo | transicao_pedido ( estado_subida ( aa ) ) ) ) ||
-            estado_descida := ( % aa . ( aa : 0 .. andar_maximo | transicao_pedido ( estado_descida ( aa ) ) ) )
+            ANY novo_estado_interno WHERE
+                novo_estado_interno : (0..andar_maximo) --> (0..5) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PEDIDO(estado_interno(aa), novo_estado_interno(aa)))
+            THEN
+                estado_interno := novo_estado_interno
+            END ||
+            ANY novo_estado_subida WHERE
+                novo_estado_subida : (0..andar_maximo) --> (0..4) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PEDIDO(estado_subida(aa), novo_estado_subida(aa))) &
+                (estado_subida(andar_maximo) = 0 => novo_estado_subida(andar_maximo) = 0)
+            THEN
+                estado_subida := novo_estado_subida
+            END ||
+            ANY novo_estado_descida WHERE
+                novo_estado_descida : (0..andar_maximo) --> (0..4) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PEDIDO(estado_descida(aa), novo_estado_descida(aa))) &
+                (estado_descida(0) = 0 => novo_estado_descida(0) = 0)
+            THEN
+                estado_descida := novo_estado_descida
+            END
         END ;
 
     atualizar_piscadas =
         PRE
-            piscando_interno : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-            piscando_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-            piscando_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 )
+            piscando_interno : (0..andar_maximo) --> (0..4) &
+            piscando_subida : (0..andar_maximo) --> (0..4) &
+            piscando_descida : (0..andar_maximo) --> (0..4)
         THEN
-            piscando_interno := ( % aa . ( aa : 0 .. andar_maximo | transicao_pisca ( piscando_interno ( aa ) ) ) ) ||
-            piscando_subida := ( % aa . ( aa : 0 .. andar_maximo | transicao_pisca ( piscando_subida ( aa ) ) ) ) ||
-            piscando_descida := ( % aa . ( aa : 0 .. andar_maximo | transicao_pisca ( piscando_descida ( aa ) ) ) )
+            ANY novo_piscando_interno WHERE
+                novo_piscando_interno : (0..andar_maximo) --> (0..4) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PISCA(piscando_interno(aa), novo_piscando_interno(aa)))
+            THEN
+                piscando_interno := novo_piscando_interno
+            END ||
+            ANY novo_piscando_subida WHERE
+                novo_piscando_subida : (0..andar_maximo) --> (0..4) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PISCA(piscando_subida(aa), novo_piscando_subida(aa))) &
+                (piscando_subida(andar_maximo) = 0 => novo_piscando_subida(andar_maximo) = 0)
+            THEN
+                piscando_subida := novo_piscando_subida
+            END ||
+            ANY novo_piscando_descida WHERE
+                novo_piscando_descida : (0..andar_maximo) --> (0..4) &
+                ! aa . (aa : 0..andar_maximo => PASSO_PISCA(piscando_descida(aa), novo_piscando_descida(aa))) &
+                (piscando_descida(0) = 0 => novo_piscando_descida(0) = 0)
+            THEN
+                piscando_descida := novo_piscando_descida
+            END
         END ;
 
     registrar_parada ( alvo ) =
         PRE
             alvo : 0 .. andar_maximo &
-            historico_paradas : ( 1 .. 5 ) --> ( 0 .. andar_maximo ) &
+            historico_paradas : ( 0 .. 4 ) --> ( 0 .. andar_maximo ) &
             quantidade_paradas : 0 .. 5
         THEN
             IF quantidade_paradas < 5 THEN
-                historico_paradas ( quantidade_paradas + 1 ) := alvo ||
+                historico_paradas ( quantidade_paradas ) := alvo ||
                 quantidade_paradas := quantidade_paradas + 1
             ELSE
-                historico_paradas :=
-                    (((((historico_paradas <+ {1 |-> historico_paradas(2)})
-                        <+ {2 |-> historico_paradas(3)})
-                        <+ {3 |-> historico_paradas(4)})
-                        <+ {4 |-> historico_paradas(5)})
-                        <+ {5 |-> alvo})
+                ANY novo_historico WHERE
+                    novo_historico : ( 0 .. 4 ) --> (0..andar_maximo) &
+                    novo_historico(0) = historico_paradas(1) &
+                    novo_historico(1) = historico_paradas(2) &
+                    novo_historico(2) = historico_paradas(3) &
+                    novo_historico(3) = historico_paradas(4) &
+                    novo_historico(4) = alvo
+                THEN
+                    historico_paradas := novo_historico
+                END
             END
         END
 
 OPERATIONS
 
     novo <-- proximo_pedido ( valor ) =
+        BEGIN
+            IF valor = 4 THEN
+                novo := 0
+            ELSIF valor = 2 or valor = 3 THEN
+                novo := valor + 1
+            ELSE
+                novo := valor
+            END
+        END ;
+
+    novo <-- proximo_pedido_externo ( valor ) =
         BEGIN
             IF valor = 4 THEN
                 novo := 0
@@ -140,38 +228,45 @@ OPERATIONS
 
     candidato <-- escolher_interno_preservado =
         BEGIN
-            VAR ii , menor , restam , interno_atual , subida_atual , descida_atual IN
-                menor := - 1 ;
-                restam := FALSE ;
-                ii := andar_maximo ;
-                WHILE ii >= 0 DO
-                    interno_atual := estado_interno ( ii ) ;
-                    subida_atual := estado_subida ( ii ) ;
-                    descida_atual := estado_descida ( ii ) ;
-                    IF interno_atual = 4 THEN
+            VAR ii, menor, sobrevive, interno_atual, subida_atual, descida_atual IN
+                ii := andar_maximo;
+                menor := -1;
+                sobrevive := FALSE;
+                WHILE ii >= 0 & sobrevive = FALSE DO
+                    interno_atual := estado_interno(ii);
+                    subida_atual := estado_subida(ii);
+                    descida_atual := estado_descida(ii);
+                    IF (interno_atual /= 0 & interno_atual /= 4) or
+                       (subida_atual /= 0 & subida_atual /= 4) or
+                       (descida_atual /= 0 & descida_atual /= 4) THEN
+                        sobrevive := TRUE
+                    ELSIF interno_atual = 4 THEN
                         menor := ii
-                    END ;
-                    restam := bool ( restam = TRUE or
-                        ( interno_atual /= 0 & interno_atual /= 4 ) or
-                        ( subida_atual /= 0 & subida_atual /= 4 ) or
-                        ( descida_atual /= 0 & descida_atual /= 4 ) ) ;
+                    END;
                     ii := ii - 1
                 INVARIANT
-                    ii : ( - 1 ) .. andar_maximo &
-                    menor : ( - 1 ) .. andar_maximo & restam : BOOL &
-                    ( ( menor = - 1 ) <=> ( not ( # aa . ( aa : 0 .. andar_maximo & aa > ii & estado_interno ( aa ) = 4 ) ) ) ) &
-                    ( menor /= - 1 => menor > ii & menor : 0 .. andar_maximo & estado_interno ( menor ) = 4 &
-                        ! aa . ( aa : 0 .. andar_maximo & aa > ii & estado_interno ( aa ) = 4 => menor <= aa ) ) &
-                    ( ( restam = TRUE ) <=> ( # aa . ( aa : 0 .. andar_maximo & aa > ii &
-                        ( ( estado_interno ( aa ) /= 0 & estado_interno ( aa ) /= 4 ) or
-                         ( estado_subida ( aa ) /= 0 & estado_subida ( aa ) /= 4 ) or
-                         ( estado_descida ( aa ) /= 0 & estado_descida ( aa ) /= 4 ) ) ) ) )
+                    ii : (-1)..andar_maximo &
+                    -1 <= ii & ii <= andar_maximo &
+                    menor : (-1)..andar_maximo &
+                    -1 <= menor & menor <= andar_maximo &
+                    sobrevive : BOOL &
+                    (sobrevive = TRUE =>
+                        #aa.(aa : 0..andar_maximo & PEDIDO_RESTANTE(aa))) &
+                    (sobrevive = FALSE =>
+                        !aa.(aa : 0..andar_maximo & ii < aa => not(PEDIDO_RESTANTE(aa)))) &
+                    (sobrevive = FALSE & menor = -1 =>
+                        !aa.(aa : 0..andar_maximo & ii < aa => estado_interno(aa) /= 4)) &
+                    (sobrevive = FALSE & menor : 0..andar_maximo =>
+                        menor > ii & estado_interno(menor) = 4 &
+                        !aa.(aa : 0..andar_maximo & ii < aa & aa < menor => estado_interno(aa) /= 4))
                 VARIANT ii + 1
-                END ;
-                IF restam = TRUE THEN
-                    candidato := - 1
+                END;
+                IF sobrevive = TRUE THEN
+                    candidato := -1
                 ELSE
-                    candidato := menor
+                    ASSERT ii = -1 THEN
+                        candidato := menor
+                    END
                 END
             END
         END ;
@@ -185,27 +280,29 @@ OPERATIONS
                     novo <-- proximo_pedido ( valor_atual ) ;
                     estado_interno ( ii ) := novo ;
                     valor_atual := estado_subida ( ii ) ;
-                    novo <-- proximo_pedido ( valor_atual ) ;
+                    novo <-- proximo_pedido_externo ( valor_atual ) ;
                     estado_subida ( ii ) := novo ;
                     valor_atual := estado_descida ( ii ) ;
-                    novo <-- proximo_pedido ( valor_atual ) ;
+                    novo <-- proximo_pedido_externo ( valor_atual ) ;
                     estado_descida ( ii ) := novo ;
                     ii := ii - 1
                 INVARIANT
                     ii : ( - 1 ) .. andar_maximo &
+                    -1 <= ii & ii <= andar_maximo &
                     estado_interno : ( 0 .. andar_maximo ) --> ( 0 .. 5 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => estado_interno ( aa ) = estado_interno$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => estado_interno ( aa ) = transicao_pedido ( estado_interno$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => estado_interno ( aa ) = estado_interno$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PEDIDO(estado_interno$0(aa), estado_interno(aa)) ) &
                     estado_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => estado_subida ( aa ) = estado_subida$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => estado_subida ( aa ) = transicao_pedido ( estado_subida$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => estado_subida ( aa ) = estado_subida$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PEDIDO(estado_subida$0(aa), estado_subida(aa)) ) &
                     estado_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => estado_descida ( aa ) = estado_descida$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => estado_descida ( aa ) = transicao_pedido ( estado_descida$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => estado_descida ( aa ) = estado_descida$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PEDIDO(estado_descida$0(aa), estado_descida(aa)) ) &
                     estado_subida ( andar_maximo ) = 0 &
                     estado_descida ( 0 ) = 0
                 VARIANT ii + 1
-                END
+                END;
+                ASSERT ii = -1 THEN skip END
             END
         END ;
 
@@ -226,38 +323,40 @@ OPERATIONS
                     ii := ii - 1
                 INVARIANT
                     ii : ( - 1 ) .. andar_maximo &
+                    -1 <= ii & ii <= andar_maximo &
                     piscando_interno : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => piscando_interno ( aa ) = piscando_interno$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => piscando_interno ( aa ) = transicao_pisca ( piscando_interno$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => piscando_interno ( aa ) = piscando_interno$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PISCA(piscando_interno$0(aa), piscando_interno(aa)) ) &
                     piscando_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => piscando_subida ( aa ) = piscando_subida$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => piscando_subida ( aa ) = transicao_pisca ( piscando_subida$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => piscando_subida ( aa ) = piscando_subida$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PISCA(piscando_subida$0(aa), piscando_subida(aa)) ) &
                     piscando_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa <= ii => piscando_descida ( aa ) = piscando_descida$0 ( aa ) ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa > ii => piscando_descida ( aa ) = transicao_pisca ( piscando_descida$0 ( aa ) ) ) &
+                    ! aa . ( aa : 0..andar_maximo & aa <= ii => piscando_descida ( aa ) = piscando_descida$0 ( aa ) ) &
+                    ! aa . ( aa : 0..andar_maximo & ii < aa => PASSO_PISCA(piscando_descida$0(aa), piscando_descida(aa)) ) &
                     piscando_subida ( andar_maximo ) = 0 &
                     piscando_descida ( 0 ) = 0
                 VARIANT ii + 1
-                END
+                END;
+                ASSERT ii = -1 THEN skip END
             END
         END ;
 
     registrar_parada ( alvo ) =
         BEGIN
             IF quantidade_paradas < 5 THEN
-                quantidade_paradas := quantidade_paradas + 1 ;
-                historico_paradas ( quantidade_paradas ) := alvo
+                historico_paradas ( quantidade_paradas ) := alvo ;
+                quantidade_paradas := quantidade_paradas + 1
             ELSE
                 VAR segundo , terceiro , quarto , quinto IN
-                    segundo := historico_paradas ( 2 ) ;
-                    terceiro := historico_paradas ( 3 ) ;
-                    quarto := historico_paradas ( 4 ) ;
-                    quinto := historico_paradas ( 5 ) ;
-                    historico_paradas(1) := segundo ;
-                    historico_paradas(2) := terceiro ;
-                    historico_paradas(3) := quarto ;
-                    historico_paradas(4) := quinto ;
-                    historico_paradas(5) := alvo
+                    segundo := historico_paradas ( 1 ) ;
+                    terceiro := historico_paradas ( 2 ) ;
+                    quarto := historico_paradas ( 3 ) ;
+                    quinto := historico_paradas ( 4 ) ;
+                    historico_paradas ( 0 ) := segundo ;
+                    historico_paradas ( 1 ) := terceiro ;
+                    historico_paradas ( 2 ) := quarto ;
+                    historico_paradas ( 3 ) := quinto ;
+                    historico_paradas ( 4 ) := alvo
                 END
             END
         END ;
@@ -433,7 +532,10 @@ OPERATIONS
         BEGIN
             quantidade := quantidade_paradas ;
             IF posicao <= quantidade_paradas THEN
-                historico := historico_paradas ( posicao )
+                VAR indice IN
+                    indice := posicao - 1 ;
+                    historico := historico_paradas ( indice )
+                END
             ELSE
                 historico := - 1
             END
@@ -441,34 +543,35 @@ OPERATIONS
 
     primeira , ultima <-- consultar_extremos_historico =
         BEGIN
-            primeira := historico_paradas ( 1 ) ;
-            ultima := historico_paradas ( quantidade_paradas )
+            VAR indice IN
+                indice := quantidade_paradas - 1 ;
+                primeira := historico_paradas ( 0 ) ;
+                ultima := historico_paradas ( indice )
+            END
         END ;
 
     alvo <-- sugerir_pedido_qualquer =
         BEGIN
-            VAR ii , interno_atual , subida_atual , descida_atual IN
-                ii := 0 ;
-                interno_atual := estado_interno ( ii ) ;
-                subida_atual := estado_subida ( ii ) ;
-                descida_atual := estado_descida ( ii ) ;
-                WHILE ii < andar_maximo &
-                      interno_atual = 0 & subida_atual = 0 & descida_atual = 0 DO
-                    ii := ii + 1 ;
-                    interno_atual := estado_interno ( ii ) ;
-                    subida_atual := estado_subida ( ii ) ;
-                    descida_atual := estado_descida ( ii )
+            VAR ii, interno_atual, subida_atual, descida_atual IN
+                ii := 0;
+                interno_atual := estado_interno(ii);
+                subida_atual := estado_subida(ii);
+                descida_atual := estado_descida(ii);
+                WHILE ii < andar_maximo & interno_atual = 0 &
+                      subida_atual = 0 & descida_atual = 0 DO
+                    ii := ii + 1;
+                    interno_atual := estado_interno(ii);
+                    subida_atual := estado_subida(ii);
+                    descida_atual := estado_descida(ii)
                 INVARIANT
-                    ii : 0 .. andar_maximo &
-                    interno_atual = estado_interno ( ii ) &
-                    subida_atual = estado_subida ( ii ) &
-                    descida_atual = estado_descida ( ii ) &
-                    ! aa . ( aa : 0 .. andar_maximo & aa < ii =>
-                        estado_interno ( aa ) = 0 & estado_subida ( aa ) = 0 & estado_descida ( aa ) = 0 ) &
-                    ( # aa . ( aa : ii .. andar_maximo &
-                        ( estado_interno ( aa ) /= 0 or estado_subida ( aa ) /= 0 or estado_descida ( aa ) /= 0 ) ) )
+                    ii : 0..andar_maximo &
+                    0 <= ii & ii <= andar_maximo &
+                    interno_atual = estado_interno(ii) &
+                    subida_atual = estado_subida(ii) &
+                    descida_atual = estado_descida(ii) &
+                    (#aa.(aa : 0..andar_maximo & ii <= aa & PEDIDO_ATIVO(aa)))
                 VARIANT andar_maximo - ii
-                END ;
+                END;
                 alvo := ii
             END
         END ;

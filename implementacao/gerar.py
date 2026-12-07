@@ -47,7 +47,7 @@ VISTAS_PAINEL = {'pedidos_internos': '(estado_interno~[1..5])',
 PADRAO_PAINEL = re.compile(r'\b(' + '|'.join(VISTAS_PAINEL) + r')\b')
 def item(i, attr, val):
     if val == 'historico_paradas':
-        val = '(1..quantidade_paradas) <| historico_paradas'
+        val = '(%ii.(ii : 1..quantidade_paradas | historico_paradas(ii-1)))'
     else:
         val = PADRAO_PAINEL.sub(lambda m: VISTAS_PAINEL[m.group()], val)
     items.append({'id': i, 'attr': attr, 'value': val})
