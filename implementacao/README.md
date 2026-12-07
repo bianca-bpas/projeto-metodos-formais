@@ -92,10 +92,23 @@
 - Sincronização do JavaScript embutido em `elevador.svg` com `gestos.js`, utilizando os intervalos já definidos de 750 ms para reenvio e 16 ms para atualização gráfica.
 - `animacao` permanece como adaptador do VisB, sem implementação própria.
 
+## Revisão dos contratos e do histórico
+
+- `painel_pedidos_i.imp`: explicitação das tipagens dos arrays e demais dados nas pré-condições dos contratos locais de `escolher_interno_preservado`, `atualizar_estados`, `atualizar_piscadas` e `registrar_parada`. As 39 POs de boa definição anteriormente pendentes foram demonstradas.
+- `painel_pedidos.mch` e `painel_pedidos_i.imp`: atualização do histórico cheio por sobrescritas sucessivas (`<+`) na especificação e no contrato de `registrar_parada`; na implementação, os valores anteriores são copiados para variáveis locais antes das atribuições. A ordem das paradas foi preservada. A revisão não reduziu as pendências de prova.
+- Mantida a versão anterior das transições dos pedidos externos, sem a restrição de domínio adicional que aumentava as pendências.
+- Nenhuma alteração adicional na configuração, cabine, controlador ou arquivos do VisB.
+
+## Execução no VisB
+
+- Manter os arquivos de visualização e as máquinas na mesma pasta.
+- Abrir `animacao.mch` no ProB 2 UI, selecionar `andar_maximo = 4` e executar `INITIALISATION`.
+- Se necessário, carregar `elevador_visb.json` manualmente na aba VisB.
+
 ## Situação atual
 
 - Implementações criadas: `configuracao_i.imp`, `cabine_movimento_i.imp` e `painel_pedidos_i.imp`.
-- Type Check e B0 Check aprovados nas três implementações, conforme o último resultado do Atelier B.
-- Obrigações pendentes: 10 de `painel_pedidos.mch` e 88 de `painel_pedidos_i.imp` (98 no total). Os demais componentes estão com todas as POs demonstradas.
+- Type Check e B0 Check aprovados nas três implementações no resultado anterior do Atelier B; os registros de prova mais recentes são os do `bdp(3).zip`.
+- Obrigações pendentes (registros do `bdp(3).zip`): 10 de `painel_pedidos.mch` (283/293 provadas) e 49 de `painel_pedidos_i.imp` (621/670 provadas), totalizando 59 pendências. Os demais componentes estão com todas as POs demonstradas. As forças 0 a 3 já foram tentadas.
 - Próximas etapas: concluir as provas do painel, implementar `elevador_i.imp` e gerar o código C.
 - A justiça temporal e a minimização global do HLR-010 ainda não estão integralmente demonstradas.

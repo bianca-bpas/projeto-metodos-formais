@@ -241,12 +241,15 @@ OPERATIONS
 
     visitado, marca <-- consultar_visita(alvo) =
         BEGIN
-            IF ultima_visita(alvo) /= -1 THEN
-                visitado := TRUE;
-                marca := ultima_visita(alvo)
-            ELSE
-                visitado := FALSE;
-                marca := 0
+            VAR valor_atual IN
+                valor_atual := ultima_visita(alvo);
+                IF valor_atual /= -1 THEN
+                    visitado := TRUE;
+                    marca := valor_atual
+                ELSE
+                    visitado := FALSE;
+                    marca := 0
+                END
             END
         END;
 
