@@ -1,5 +1,13 @@
 MACHINE elevador
 
+/* Conjuntos derivados dos arrays do painel; nao sao dados adicionais. */
+DEFINITIONS
+    PEDIDOS_INTERNOS == (estado_interno~[1..5]);
+    PEDIDOS_SUBIDA == (estado_subida~[1..4]);
+    SEGURANDO_SUBIDA_2 == (estado_subida~[{4}]);
+    PEDIDOS_DESCIDA == (estado_descida~[1..4]);
+    SEGURANDO_DESCIDA_2 == (estado_descida~[{4}])
+
 SEES configuracao
 
 INCLUDES
@@ -22,7 +30,9 @@ INVARIANT
     piscando_abrir : 0..4 &
     piscando_fechar : 0..4 &
     (manutencao = TRUE =>
-        pedidos_internos = {} & pedidos_subida = {} & pedidos_descida = {})
+        estado_interno = (0..andar_maximo) * {0} &
+        estado_subida = (0..andar_maximo) * {0} &
+        estado_descida = (0..andar_maximo) * {0})
 
 INITIALISATION
     piscando_abrir := 0 ||
@@ -41,10 +51,10 @@ OPERATIONS
             ELSE
                 avancar_tempo_botoes ||
                 IF direcao /= parado &
-                   pedidos_internos = {} &
-                   pedidos_subida = segurando_subida_2 &
-                   pedidos_descida = segurando_descida_2 &
-                   pedidos_subida \/ pedidos_descida /= {}
+                   PEDIDOS_INTERNOS = {} &
+                   PEDIDOS_SUBIDA = SEGURANDO_SUBIDA_2 &
+                   PEDIDOS_DESCIDA = SEGURANDO_DESCIDA_2 &
+                   PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA /= {}
                 THEN
                     avancar_tempo_porta(TRUE)
                 ELSE
@@ -98,11 +108,11 @@ OPERATIONS
         SELECT manutencao = TRUE THEN
             piscando_abrir := 4
         WHEN manutencao = FALSE & direcao = parado & porta = fechada THEN
-            abrir_porta(bool(andar < andar_maximo & andar : pedidos_subida),
-                           bool(andar > 0 & andar : pedidos_descida)) ||
-            IF andar : pedidos_internos or
-               (andar : pedidos_subida & sentido_atendimento /= descendo) or
-               (andar : pedidos_descida & sentido_atendimento /= subindo)
+            abrir_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
+                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
+            IF estado_interno(andar) /= 0 or
+               (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
+               (estado_descida(andar) /= 0 & sentido_atendimento /= subindo)
             THEN
                 atender_pedidos_andar(andar, sentido_atendimento)
             END
@@ -123,14 +133,14 @@ OPERATIONS
     passo =
         PRE
             manutencao = FALSE &
-            (#pp.(pp : pedidos_internos \/ pedidos_subida \/ pedidos_descida) or direcao /= parado or
+            (#pp.(pp : PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) or direcao /= parado or
              porta = aberta or sentido_atendimento /= parado)
         THEN
             IF direcao = subindo THEN
                 subir(
-                    bool((andar + 1) : (pedidos_internos \/ pedidos_subida)),
+                    bool(estado_interno(andar + 1) /= 0 or estado_subida(andar + 1) /= 0),
                     bool(andar < andar_maximo - 1 &
-                         ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\
+                         ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
                           ((andar + 2)..andar_maximo)) /= {})
                 ) ||
                 IF manutencao_pendente = TRUE THEN
@@ -138,38 +148,38 @@ OPERATIONS
                 END
             ELSIF direcao = descendo THEN
                 descer(
-                    bool((andar - 1) : (pedidos_internos \/ pedidos_descida)),
+                    bool(estado_interno(andar - 1) /= 0 or estado_descida(andar - 1) /= 0),
                     bool(andar > 1 &
-                         ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\
+                         ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
                           (0..(andar - 2))) /= {})
                 ) ||
                 IF manutencao_pendente = TRUE THEN
                     cancelar_todos
                 END
             ELSIF porta = aberta &
-                  (andar : pedidos_internos or
-                   (andar : pedidos_subida & sentido_atendimento /= descendo) or
-                   (andar : pedidos_descida & sentido_atendimento /= subindo)) THEN
-                manter_porta(bool(andar < andar_maximo & andar : pedidos_subida),
-                           bool(andar > 0 & andar : pedidos_descida)) ||
+                  (estado_interno(andar) /= 0 or
+                   (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
+                   (estado_descida(andar) /= 0 & sentido_atendimento /= subindo)) THEN
+                manter_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
+                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
                 atender_pedidos_andar(andar, sentido_atendimento)
             ELSIF porta = aberta THEN
                 IF porta_retida = FALSE THEN fechar_porta END
-            ELSIF pedidos_internos \/ pedidos_subida \/ pedidos_descida = {} THEN
+            ELSIF PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA = {} THEN
                 entrar_em_reposo(TRUE)
-            ELSIF andar : pedidos_internos or
-                  (andar : pedidos_subida & sentido_atendimento /= descendo) or
-                  (andar : pedidos_descida & sentido_atendimento /= subindo) THEN
-                abrir_porta(bool(andar < andar_maximo & andar : pedidos_subida),
-                           bool(andar > 0 & andar : pedidos_descida)) ||
+            ELSIF estado_interno(andar) /= 0 or
+                  (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
+                  (estado_descida(andar) /= 0 & sentido_atendimento /= subindo) THEN
+                abrir_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
+                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
                 atender_pedidos_andar(andar, sentido_atendimento)
             ELSIF limite_peso_atingido = TRUE THEN
                 /* Sobrecarga impede apenas movimento, nao abertura/fechamento. */
                 skip
             ELSIF (sentido_atendimento = subindo &
-                   ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ ((andar+1)..andar_maximo)) = {}) or
+                   ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {}) or
                   (sentido_atendimento = descendo &
-                   ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ (0..(andar-1))) = {}) THEN
+                   ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) = {}) THEN
                 inverter_sentido
             ELSIF sentido_atendimento = subindo THEN
                 iniciar_subida
@@ -179,13 +189,13 @@ OPERATIONS
                 iniciar_descida
             ELSIF andar = 0 THEN
                 iniciar_subida
-            ELSIF ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ (0..(andar-1))) = {} THEN
+            ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) = {} THEN
                 iniciar_subida
-            ELSIF ((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ ((andar+1)..andar_maximo)) = {} THEN
+            ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {} THEN
                 iniciar_descida
             ELSE
-                IF min(((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo}) - andar <=
-                   andar - max(((pedidos_internos \/ pedidos_subida \/ pedidos_descida) /\ (0..(andar-1))) \/ {0}) THEN
+                IF min(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo}) - andar <=
+                   andar - max(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}) THEN
                     iniciar_subida
                 ELSE
                     iniciar_descida
