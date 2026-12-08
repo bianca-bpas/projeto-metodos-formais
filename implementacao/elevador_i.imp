@@ -172,10 +172,11 @@ OPERATIONS
 
     vizinho <-- buscar_acima(base) =
         BEGIN
-            VAR indice, candidato, existe IN
+            VAR indice, candidato, existe, sentinela IN
                 indice := base + 1;
-                candidato := andar_maximo + 1;
-                WHILE indice <= andar_maximo & candidato = andar_maximo + 1 DO
+                sentinela := andar_maximo + 1;
+                candidato := sentinela;
+                WHILE indice <= andar_maximo & candidato = sentinela DO
                     existe <-- existe_pedido_no_pavimento(indice);
                     IF existe = TRUE THEN
                         candidato := indice
@@ -373,7 +374,8 @@ OPERATIONS
         BEGIN
             VAR pav, mov, sentido, retida, estado_porta_lido, tempo,
                 peso_lido, sobrecarga, pi, ps, pd, vi, vs, vd,
-                viz_acima, viz_abaixo, compativel IN
+                viz_acima, viz_abaixo, compativel, sentinela,
+                distancia_acima, distancia_abaixo IN
                 pav, mov <-- consultar_estado;
                 IF mov = subindo THEN
                     acao := 1
@@ -396,8 +398,11 @@ OPERATIONS
                     ELSE
                         viz_acima <-- buscar_acima(pav);
                         viz_abaixo <-- buscar_abaixo(pav);
+                        sentinela := andar_maximo + 1;
+                        distancia_acima := viz_acima - pav;
+                        distancia_abaixo := pav - viz_abaixo;
                         IF pi = FALSE & ps = FALSE & pd = FALSE &
-                           viz_acima = andar_maximo+1 & viz_abaixo = -1 THEN
+                           viz_acima = sentinela & viz_abaixo = -1 THEN
                             acao := 5
                         ELSIF compativel = TRUE THEN
                             acao := 6
@@ -405,14 +410,14 @@ OPERATIONS
                             peso_lido, sobrecarga <-- consultar_peso;
                             IF sobrecarga = TRUE THEN
                                 acao := 0
-                            ELSIF (sentido = subindo & viz_acima = andar_maximo+1) or
+                            ELSIF (sentido = subindo & viz_acima = sentinela) or
                                   (sentido = descendo & viz_abaixo = -1) THEN
                                 acao := 7
                             ELSIF sentido = subindo or
                                   (sentido = parado & pav < andar_maximo &
                                    (pav = 0 or viz_abaixo = -1 or
                                     (viz_acima <= andar_maximo &
-                                     viz_acima - pav <= pav - viz_abaixo))) THEN
+                                     distancia_acima <= distancia_abaixo))) THEN
                                 acao := 8
                             ELSE
                                 acao := 9
