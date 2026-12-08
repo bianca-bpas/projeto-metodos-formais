@@ -2,12 +2,12 @@
 """Gera o SVG e o JSON do VisB para uma instancia com N andares.
 Uso: python3 gerar.py [N]   (padrao N = 4)
 
-Este gerador nao altera os arquivos .mch; configure andar_maximo = N no ProB."""
+O modelo B desta versao fixa andar_maximo = 4."""
 import json, sys
 from pathlib import Path
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 4
-if N < 1:
-    sys.exit('N deve ser maior ou igual a 1')
+if N != 4:
+    sys.exit('Esta versao do modelo B usa cinco pavimentos (N = 4).')
 HERE = Path(__file__).parent
 
 # ---------- 2. geometria ----------
@@ -46,10 +46,7 @@ VISTAS_PAINEL = {'pedidos_internos': '(estado_interno~[1..5])',
  'interno_recusado': '(estado_interno~[{5}])'}
 PADRAO_PAINEL = re.compile(r'\b(' + '|'.join(VISTAS_PAINEL) + r')\b')
 def item(i, attr, val):
-    if val == 'historico_paradas':
-        val = '(%ii.(ii : 1..quantidade_paradas | historico_paradas(ii-1)))'
-    else:
-        val = PADRAO_PAINEL.sub(lambda m: VISTAS_PAINEL[m.group()], val)
+    val = PADRAO_PAINEL.sub(lambda m: VISTAS_PAINEL[m.group()], val)
     items.append({'id': i, 'attr': attr, 'value': val})
 def ev(i, op, preds=None):
     target = 'evento_' + i

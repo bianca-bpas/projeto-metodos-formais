@@ -1,11 +1,11 @@
 MACHINE elevador
 
-/* Conjuntos derivados dos arrays do painel; nao sao dados adicionais. */
+/* Vistas matematicas; nenhum conjunto duplicado no estado. */
 DEFINITIONS
     PEDIDOS_INTERNOS == (estado_interno~[1..5]);
     PEDIDOS_SUBIDA == (estado_subida~[1..4]);
-    SEGURANDO_SUBIDA_2 == (estado_subida~[{4}]);
     PEDIDOS_DESCIDA == (estado_descida~[1..4]);
+    SEGURANDO_SUBIDA_2 == (estado_subida~[{4}]);
     SEGURANDO_DESCIDA_2 == (estado_descida~[{4}])
 
 SEES configuracao
@@ -108,11 +108,11 @@ OPERATIONS
         SELECT manutencao = TRUE THEN
             piscando_abrir := 4
         WHEN manutencao = FALSE & direcao = parado & porta = fechada THEN
-            abrir_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
-                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
-            IF estado_interno(andar) /= 0 or
-               (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
-               (estado_descida(andar) /= 0 & sentido_atendimento /= subindo)
+            abrir_porta(bool(andar < andar_maximo & (andar) : PEDIDOS_SUBIDA),
+                           bool(andar > 0 & (andar) : PEDIDOS_DESCIDA)) ||
+            IF (andar) : PEDIDOS_INTERNOS or
+               ((andar) : PEDIDOS_SUBIDA & sentido_atendimento /= descendo) or
+               ((andar) : PEDIDOS_DESCIDA & sentido_atendimento /= subindo)
             THEN
                 atender_pedidos_andar(andar, sentido_atendimento)
             END
@@ -138,7 +138,7 @@ OPERATIONS
         THEN
             IF direcao = subindo THEN
                 subir(
-                    bool(estado_interno(andar + 1) /= 0 or estado_subida(andar + 1) /= 0),
+                    bool((andar + 1) : PEDIDOS_INTERNOS or (andar + 1) : PEDIDOS_SUBIDA),
                     bool(andar < andar_maximo - 1 &
                          ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
                           ((andar + 2)..andar_maximo)) /= {})
@@ -148,7 +148,7 @@ OPERATIONS
                 END
             ELSIF direcao = descendo THEN
                 descer(
-                    bool(estado_interno(andar - 1) /= 0 or estado_descida(andar - 1) /= 0),
+                    bool((andar - 1) : PEDIDOS_INTERNOS or (andar - 1) : PEDIDOS_DESCIDA),
                     bool(andar > 1 &
                          ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
                           (0..(andar - 2))) /= {})
@@ -157,21 +157,21 @@ OPERATIONS
                     cancelar_todos
                 END
             ELSIF porta = aberta &
-                  (estado_interno(andar) /= 0 or
-                   (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
-                   (estado_descida(andar) /= 0 & sentido_atendimento /= subindo)) THEN
-                manter_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
-                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
+                  ((andar) : PEDIDOS_INTERNOS or
+                   ((andar) : PEDIDOS_SUBIDA & sentido_atendimento /= descendo) or
+                   ((andar) : PEDIDOS_DESCIDA & sentido_atendimento /= subindo)) THEN
+                manter_porta(bool(andar < andar_maximo & (andar) : PEDIDOS_SUBIDA),
+                           bool(andar > 0 & (andar) : PEDIDOS_DESCIDA)) ||
                 atender_pedidos_andar(andar, sentido_atendimento)
             ELSIF porta = aberta THEN
                 IF porta_retida = FALSE THEN fechar_porta END
             ELSIF PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA = {} THEN
                 entrar_em_reposo(TRUE)
-            ELSIF estado_interno(andar) /= 0 or
-                  (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
-                  (estado_descida(andar) /= 0 & sentido_atendimento /= subindo) THEN
-                abrir_porta(bool(andar < andar_maximo & estado_subida(andar) /= 0),
-                           bool(andar > 0 & estado_descida(andar) /= 0)) ||
+            ELSIF (andar) : PEDIDOS_INTERNOS or
+                  ((andar) : PEDIDOS_SUBIDA & sentido_atendimento /= descendo) or
+                  ((andar) : PEDIDOS_DESCIDA & sentido_atendimento /= subindo) THEN
+                abrir_porta(bool(andar < andar_maximo & (andar) : PEDIDOS_SUBIDA),
+                           bool(andar > 0 & (andar) : PEDIDOS_DESCIDA)) ||
                 atender_pedidos_andar(andar, sentido_atendimento)
             ELSIF limite_peso_atingido = TRUE THEN
                 /* Sobrecarga impede apenas movimento, nao abertura/fechamento. */
@@ -194,11 +194,15 @@ OPERATIONS
             ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {} THEN
                 iniciar_descida
             ELSE
-                IF min(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo}) - andar <=
-                   andar - max(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}) THEN
-                    iniciar_subida
-                ELSE
-                    iniciar_descida
+                LET acima, abaixo BE
+                    acima = ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo} &
+                    abaixo = ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}
+                IN
+                    IF min(acima) - andar <= andar - max(abaixo) THEN
+                        iniciar_subida
+                    ELSE
+                        iniciar_descida
+                    END
                 END
             END
         END;

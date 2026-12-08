@@ -2,6 +2,10 @@ MACHINE cabine_movimento
 
 SEES configuracao
 
+DEFINITIONS
+    /* Visao parcial das marcas de visita; -1 significa nao visitado. */
+    VISITAS_REGISTRADAS == (ultima_visita |>> {-1})
+
 VARIABLES
     andar,
     direcao,
@@ -58,6 +62,9 @@ INVARIANT
         (parada_por_cancelamento = TRUE or manutencao_pendente = TRUE)) &
     (parada_por_cancelamento = TRUE => parada_pendente = TRUE) &
     (manutencao_pendente = TRUE => parada_pendente = TRUE)
+
+ASSERTIONS
+    VISITAS_REGISTRADAS : (0..andar_maximo) +-> INT
 
 INITIALISATION
     andar := 0 ||
@@ -221,7 +228,7 @@ OPERATIONS
             porta := aberta ||
             IF sentido_atendimento = parado & pedido_subida = TRUE THEN sentido_atendimento := subindo
             ELSIF sentido_atendimento = parado & pedido_descida = TRUE THEN sentido_atendimento := descendo END ||
-            ultima_visita(andar) := deslocamento
+            ultima_visita := ultima_visita <+ {andar |-> deslocamento}
         END;
 
     fechar_porta =
@@ -282,7 +289,7 @@ OPERATIONS
     /* Consulta escalar: a marca zero so e significativa se visitado = TRUE. */
     visitado, marca <-- consultar_visita(alvo) =
         PRE alvo : 0..andar_maximo THEN
-            IF ultima_visita(alvo) /= -1 THEN
+            IF alvo : dom(VISITAS_REGISTRADAS) THEN
                 visitado := TRUE || marca := ultima_visita(alvo)
             ELSE
                 visitado := FALSE || marca := 0

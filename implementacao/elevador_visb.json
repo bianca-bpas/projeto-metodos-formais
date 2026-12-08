@@ -504,7 +504,7 @@
   {
    "id": "s_hist",
    "attr": "text",
-   "value": "(%ii.(ii : 1..quantidade_paradas | historico_paradas(ii-1)))"
+   "value": "historico_paradas"
   }
  ],
  "events": [
