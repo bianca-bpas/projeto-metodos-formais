@@ -194,15 +194,11 @@ OPERATIONS
             ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {} THEN
                 iniciar_descida
             ELSE
-                LET acima, abaixo BE
-                    acima = ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo} &
-                    abaixo = ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}
-                IN
-                    IF min(acima) - andar <= andar - max(abaixo) THEN
-                        iniciar_subida
-                    ELSE
-                        iniciar_descida
-                    END
+                IF min(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo}) - andar <=
+                   andar - max(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}) THEN
+                    iniciar_subida
+                ELSE
+                    iniciar_descida
                 END
             END
         END;

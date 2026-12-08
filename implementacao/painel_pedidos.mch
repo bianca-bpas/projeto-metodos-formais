@@ -3,22 +3,6 @@ MACHINE painel_pedidos
 SEES configuracao
 
 DEFINITIONS
-    /* Vistas dos conjuntos originais: pedidos, retencao e piscadas.
-       Nao sao variaveis adicionais, nem invariantes de ligacao. */
-    P_PEDIDOS_INTERNOS == (estado_interno~[1..5]);
-    P_PEDIDOS_SUBIDA == (estado_subida~[1..4]);
-    P_PEDIDOS_DESCIDA == (estado_descida~[1..4]);
-    P_SEGURANDO_INTERNO == (estado_interno~[2..4]);
-    P_INTERNO_RECUSADO == (estado_interno~[{5}]);
-    P_SEGURANDO_SUBIDA == (estado_subida~[2..4]);
-    P_SEGURANDO_DESCIDA == (estado_descida~[2..4]);
-    P_LED_INTERNO == ((P_PEDIDOS_INTERNOS - piscando_interno~[1..4]) \/ piscando_interno~[{2,4}]);
-    P_LED_SUBIDA == ((P_PEDIDOS_SUBIDA - piscando_subida~[1..4]) \/ piscando_subida~[{2,4}]);
-    P_LED_DESCIDA == ((P_PEDIDOS_DESCIDA - piscando_descida~[1..4]) \/ piscando_descida~[{2,4}]);
-    /* As funcoes externas armazenam zero tambem no extremo sem botao.
-       Restringir o dominio e necessario ao consultar botoes nao pressionados. */
-    P_BOTOES_SUBIDA == ((0..(andar_maximo-1)) <| estado_subida);
-    P_BOTOES_DESCIDA == ({0} <<| estado_descida);
     /* Relacao entre o estado anterior e o seguinte (um tick). */
     P_PASSO_PEDIDO(antigo, seguinte) ==
         ((antigo = 4 & seguinte = 0) or
@@ -81,7 +65,7 @@ OPERATIONS
     /* REGISTRO E REINICIO DE CONTAGEM AO PRESSIONAR (HLR-004/005). */
     registrar_interno ( alvo ) =
         PRE alvo : 0 .. andar_maximo THEN
-            estado_interno := estado_interno <+ {alvo |-> 2} ||
+            estado_interno ( alvo ) := 2 ||
             piscando_interno ( alvo ) := 0
         END ;
 
@@ -259,12 +243,12 @@ OPERATIONS
             piscando_descida ( alvo ) := 4
         END ;
 
-    /* CONSULTAS: as vistas matematicas recuperam os conjuntos originais. */
+    /* CONSULTAS DO PAINEL. */
     leds_internos , leds_subida , leds_descida <-- consultar_leds ( alvo ) =
         PRE alvo : 0 .. andar_maximo THEN
-            leds_internos := bool(alvo : P_LED_INTERNO) ||
-            leds_subida := bool(alvo : P_LED_SUBIDA) ||
-            leds_descida := bool(alvo : P_LED_DESCIDA)
+            leds_internos := bool ( ( estado_interno ( alvo ) /= 0 & piscando_interno ( alvo ) = 0 ) or piscando_interno ( alvo ) = 4 or piscando_interno ( alvo ) = 2 ) ||
+            leds_subida := bool ( ( estado_subida ( alvo ) /= 0 & piscando_subida ( alvo ) = 0 ) or piscando_subida ( alvo ) = 4 or piscando_subida ( alvo ) = 2 ) ||
+            leds_descida := bool ( ( estado_descida ( alvo ) /= 0 & piscando_descida ( alvo ) = 0 ) or piscando_descida ( alvo ) = 4 or piscando_descida ( alvo ) = 2 )
         END ;
 
     internos_fase1 , internos_fase2 , subida_fase1 , subida_fase2 , descida_fase1 , descida_fase2 <-- consultar_piscadas ( alvo ) =
@@ -279,20 +263,16 @@ OPERATIONS
 
     botoes_internos , botoes_subida , botoes_descida <-- consultar_botoes_pressionados ( alvo ) =
         PRE alvo : 0 .. andar_maximo THEN
-            botoes_internos := bool(alvo : (P_SEGURANDO_INTERNO \/ P_INTERNO_RECUSADO)) ||
-            botoes_subida := bool(alvo : P_SEGURANDO_SUBIDA) ||
-            botoes_descida := bool(alvo : P_SEGURANDO_DESCIDA)
+            botoes_internos := bool ( estado_interno ( alvo ) >= 2 ) ||
+            botoes_subida := bool ( estado_subida ( alvo ) >= 2 ) ||
+            botoes_descida := bool ( estado_descida ( alvo ) >= 2 )
         END ;
 
     internos_com_tempo , subida_com_tempo , descida_com_tempo <-- consultar_botoes_com_tempo ( tt , alvo ) =
         PRE tt : ( - 1 .. 3 ) & alvo : 0 .. andar_maximo THEN
             internos_com_tempo := bool ( ( ( tt = - 1 & estado_interno ( alvo ) <= 1 ) or ( tt >= 0 & estado_interno ( alvo ) = tt + 2 ) ) ) ||
-            subida_com_tempo := bool(
-                (tt = -1 & alvo : dom(P_BOTOES_SUBIDA |> (0..1))) or
-                (tt >= 0 & alvo : dom(P_BOTOES_SUBIDA |> {tt + 2}))) ||
-            descida_com_tempo := bool(
-                (tt = -1 & alvo : dom(P_BOTOES_DESCIDA |> (0..1))) or
-                (tt >= 0 & alvo : dom(P_BOTOES_DESCIDA |> {tt + 2})))
+            subida_com_tempo := bool ( alvo < andar_maximo & ( ( tt = - 1 & estado_subida ( alvo ) <= 1 ) or ( tt >= 0 & estado_subida ( alvo ) = tt + 2 ) ) ) ||
+            descida_com_tempo := bool ( alvo > 0 & ( ( tt = - 1 & estado_descida ( alvo ) <= 1 ) or ( tt >= 0 & estado_descida ( alvo ) = tt + 2 ) ) )
         END ;
 
     historico, quantidade <-- consultar_historico_paradas(posicao) =
@@ -313,7 +293,11 @@ OPERATIONS
 
     alvo <-- sugerir_pedido_qualquer =
         PRE #aa.(aa : 0..andar_maximo & P_PEDIDO_ATIVO(aa)) THEN
-            alvo :: {pp | pp : 0..andar_maximo & P_PEDIDO_ATIVO(pp)}
+            ANY aa WHERE
+                aa : {pp | pp : 0..andar_maximo & P_PEDIDO_ATIVO(pp)}
+            THEN
+                alvo := aa
+            END
         END ;
 
     interno_ativo , subida_ativa , descida_ativa , interno_vence , subida_vence , descida_vence <-- consultar_pedidos ( alvo ) =

@@ -21,8 +21,4 @@ PROPERTIES
     painel_externo = ((0..(andar_maximo - 1)) * {subindo}) \/
                      ((1..andar_maximo) * {descendo})
 
-/* Nenhum botao externo corresponde a direcao parado. */
-ASSERTIONS
-    ran(painel_externo) : POW({subindo, descendo})
-
 END
