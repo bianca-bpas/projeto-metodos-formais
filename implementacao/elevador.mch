@@ -6,11 +6,69 @@ DEFINITIONS
     PEDIDOS_SUBIDA == (estado_subida~[1..4]);
     PEDIDOS_DESCIDA == (estado_descida~[1..4]);
     SEGURANDO_SUBIDA_2 == (estado_subida~[{4}]);
-    SEGURANDO_DESCIDA_2 == (estado_descida~[{4}])
-
-SEES configuracao
+    SEGURANDO_DESCIDA_2 == (estado_descida~[{4}]);
+    C_INT == (estado_interno~[1..5]);
+    C_SUB == (estado_subida~[1..4]);
+    C_DES == (estado_descida~[1..4]);
+    C_PEDIDOS == (C_INT \/ C_SUB \/ C_DES);
+    C_COMPATIVEL == (estado_interno(andar) /= 0 or
+        (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
+        (estado_descida(andar) /= 0 & sentido_atendimento /= subindo));
+    C_ACIMA == (C_PEDIDOS /\ ((andar+1)..andar_maximo));
+    C_ABAIXO == (C_PEDIDOS /\ (0..(andar-1)));
+    C_INVERTER == ((sentido_atendimento = subindo & C_ACIMA = {}) or
+        (sentido_atendimento = descendo & C_ABAIXO = {}));
+    C_ESCOLHER_SUBIDA == (sentido_atendimento = subindo or
+        (sentido_atendimento = parado & andar < andar_maximo &
+         (andar = 0 or C_ABAIXO = {} or
+          (C_ACIMA /= {} &
+           min(C_ACIMA \/ {andar_maximo}) - andar <=
+           andar - max(C_ABAIXO \/ {0})))));
+    C_ESCOLHER_MOVIMENTO == (direcao = parado & porta = fechada &
+        C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+        limite_peso_atingido = FALSE & not(C_INVERTER));
+    C_ACAO(ac) ==
+        ((ac = 1 & direcao = subindo) or
+                 (ac = 2 & direcao = descendo) or
+                 (ac = 3 & direcao = parado & porta = aberta & C_COMPATIVEL) or
+                 (ac = 4 & direcao = parado & porta = aberta &
+                    not(C_COMPATIVEL) & porta_retida = FALSE) or
+                 (ac = 5 & direcao = parado & porta = fechada & C_PEDIDOS = {}) or
+                 (ac = 6 & direcao = parado & porta = fechada & C_COMPATIVEL) or
+                 (ac = 7 & direcao = parado & porta = fechada &
+                    C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+                    limite_peso_atingido = FALSE & C_INVERTER) or
+                 (ac = 8 & C_ESCOLHER_MOVIMENTO & C_ESCOLHER_SUBIDA) or
+                 (ac = 9 & C_ESCOLHER_MOVIMENTO & not(C_ESCOLHER_SUBIDA)) or
+                 (ac = 0 & direcao = parado &
+                    ((porta = aberta & not(C_COMPATIVEL) & porta_retida = TRUE) or
+                     (porta = fechada & C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+                      limite_peso_atingido = TRUE))));
+    C_GUARD(ac) ==
+        ((ac = 1 => direcao = subindo & porta = fechada & limite_peso_atingido = FALSE & andar < andar_maximo) &
+         (ac = 2 => direcao = descendo & porta = fechada & limite_peso_atingido = FALSE & andar > 0) &
+         (ac = 3 => direcao = parado & porta = aberta) &
+         (ac = 4 => direcao = parado & porta = aberta & porta_retida = FALSE) &
+         (ac : {5,6} => direcao = parado & porta = fechada) &
+         (ac = 7 => direcao = parado & porta = fechada & sentido_atendimento : {subindo,descendo}) &
+         (ac = 8 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                       andar < andar_maximo & sentido_atendimento : {parado,subindo}) &
+         (ac = 9 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                       andar > 0 & sentido_atendimento : {parado,descendo}));
+    C_PARAM(ac,pc,pa,ps,pd) ==
+        (pc : BOOL & pa : BOOL & ps : BOOL & pd : BOOL &
+         (ac = 1 => pc = bool((andar+1) : (C_INT \/ C_SUB)) &
+                    pa = bool(C_PEDIDOS /\ ((andar+2)..andar_maximo) /= {})) &
+         (ac = 2 => pc = bool((andar-1) : (C_INT \/ C_DES)) &
+                    pa = bool(C_PEDIDOS /\ (0..(andar-2)) /= {})) &
+         (ac /: {1,2} => pc = FALSE & pa = FALSE) &
+         ps = bool(andar : C_SUB) & pd = bool(andar : C_DES) &
+         (andar = andar_maximo => ps = FALSE) & (andar = 0 => pd = FALSE) &
+         (ac = 1 & andar = andar_maximo-1 => pa = FALSE) &
+         (ac = 2 & andar = 1 => pa = FALSE))
 
 INCLUDES
+    configuracao,
     painel_pedidos,
     cabine_movimento
 
@@ -24,7 +82,7 @@ PROMOTES
     consultar_historico_paradas, consultar_extremos_historico,
     sugerir_pedido_qualquer, remover_chave_manutencao
 
-VARIABLES piscando_abrir, piscando_fechar
+CONCRETE_VARIABLES piscando_abrir, piscando_fechar
 
 INVARIANT
     piscando_abrir : 0..4 &
@@ -136,69 +194,14 @@ OPERATIONS
             (#pp.(pp : PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) or direcao /= parado or
              porta = aberta or sentido_atendimento /= parado)
         THEN
-            IF direcao = subindo THEN
-                subir(
-                    bool((andar + 1) : PEDIDOS_INTERNOS or (andar + 1) : PEDIDOS_SUBIDA),
-                    bool(andar < andar_maximo - 1 &
-                         ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
-                          ((andar + 2)..andar_maximo)) /= {})
-                ) ||
-                IF manutencao_pendente = TRUE THEN
+            ANY acao, pc, pa, ps, pd WHERE
+                acao : 0..9 & C_ACAO(acao) & C_GUARD(acao) & C_PARAM(acao,pc,pa,ps,pd)
+            THEN
+                executar_acao_cabine(acao,pc,pa,ps,pd) ||
+                IF acao : {1,2} & manutencao_pendente = TRUE THEN
                     cancelar_todos
-                END
-            ELSIF direcao = descendo THEN
-                descer(
-                    bool((andar - 1) : PEDIDOS_INTERNOS or (andar - 1) : PEDIDOS_DESCIDA),
-                    bool(andar > 1 &
-                         ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\
-                          (0..(andar - 2))) /= {})
-                ) ||
-                IF manutencao_pendente = TRUE THEN
-                    cancelar_todos
-                END
-            ELSIF porta = aberta &
-                  ((andar) : PEDIDOS_INTERNOS or
-                   ((andar) : PEDIDOS_SUBIDA & sentido_atendimento /= descendo) or
-                   ((andar) : PEDIDOS_DESCIDA & sentido_atendimento /= subindo)) THEN
-                manter_porta(bool(andar < andar_maximo & (andar) : PEDIDOS_SUBIDA),
-                           bool(andar > 0 & (andar) : PEDIDOS_DESCIDA)) ||
-                atender_pedidos_andar(andar, sentido_atendimento)
-            ELSIF porta = aberta THEN
-                IF porta_retida = FALSE THEN fechar_porta END
-            ELSIF PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA = {} THEN
-                entrar_em_reposo(TRUE)
-            ELSIF (andar) : PEDIDOS_INTERNOS or
-                  ((andar) : PEDIDOS_SUBIDA & sentido_atendimento /= descendo) or
-                  ((andar) : PEDIDOS_DESCIDA & sentido_atendimento /= subindo) THEN
-                abrir_porta(bool(andar < andar_maximo & (andar) : PEDIDOS_SUBIDA),
-                           bool(andar > 0 & (andar) : PEDIDOS_DESCIDA)) ||
-                atender_pedidos_andar(andar, sentido_atendimento)
-            ELSIF limite_peso_atingido = TRUE THEN
-                /* Sobrecarga impede apenas movimento, nao abertura/fechamento. */
-                skip
-            ELSIF (sentido_atendimento = subindo &
-                   ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {}) or
-                  (sentido_atendimento = descendo &
-                   ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) = {}) THEN
-                inverter_sentido
-            ELSIF sentido_atendimento = subindo THEN
-                iniciar_subida
-            ELSIF sentido_atendimento = descendo THEN
-                iniciar_descida
-            ELSIF andar = andar_maximo THEN
-                iniciar_descida
-            ELSIF andar = 0 THEN
-                iniciar_subida
-            ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) = {} THEN
-                iniciar_subida
-            ELSIF ((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) = {} THEN
-                iniciar_descida
-            ELSE
-                IF min(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ ((andar+1)..andar_maximo)) \/ {andar_maximo}) - andar <=
-                   andar - max(((PEDIDOS_INTERNOS \/ PEDIDOS_SUBIDA \/ PEDIDOS_DESCIDA) /\ (0..(andar-1))) \/ {0}) THEN
-                    iniciar_subida
-                ELSE
-                    iniciar_descida
+                ELSIF acao : {3,6} THEN
+                    atender_pedidos_andar(andar,sentido_atendimento)
                 END
             END
         END;

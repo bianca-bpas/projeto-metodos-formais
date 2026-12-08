@@ -2,7 +2,7 @@ MACHINE cabine_movimento
 
 SEES configuracao
 
-VARIABLES
+CONCRETE_VARIABLES
     andar,
     direcao,
     deslocamento,
@@ -250,6 +250,84 @@ OPERATIONS
         END;
 
     /* Consulta para observar a parada solicitada pelo HLR-006. */
+    /* Interface interna do controlador. Uma transicao relacional em vez de
+       expandir as nove operacoes de movimento/porta dentro do controlador.
+       0: espera; 1/2: deslocamento; 3: manter; 4: fechar; 5: repouso;
+       6: abrir; 7: inverter; 8/9: iniciar subida/descida. */
+    executar_acao_cabine(acao, pedido_proximo, pedido_adiante, pedido_subida, pedido_descida) =
+        PRE
+            acao : 0..9 & pedido_proximo : BOOL & pedido_adiante : BOOL &
+            pedido_subida : BOOL & pedido_descida : BOOL &
+            manutencao = FALSE &
+            (acao = 1 => direcao = subindo & porta = fechada &
+                limite_peso_atingido = FALSE & andar < andar_maximo &
+                (andar = andar_maximo-1 => pedido_adiante = FALSE)) &
+            (acao = 2 => direcao = descendo & porta = fechada &
+                limite_peso_atingido = FALSE & andar > 0 &
+                (andar = 1 => pedido_adiante = FALSE)) &
+            (acao = 3 => direcao = parado & porta = aberta) &
+            (acao = 4 => direcao = parado & porta = aberta & porta_retida = FALSE) &
+            (acao = 5 => direcao = parado & porta = fechada) &
+            (acao = 6 => direcao = parado & porta = fechada) &
+            (acao : {3,6} => (andar = andar_maximo => pedido_subida = FALSE) &
+                (andar = 0 => pedido_descida = FALSE)) &
+            (acao = 7 => direcao = parado & porta = fechada & sentido_atendimento : {subindo,descendo}) &
+            (acao = 8 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                andar < andar_maximo & sentido_atendimento : {parado,subindo}) &
+            (acao = 9 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                andar > 0 & sentido_atendimento : {parado,descendo})
+        THEN
+            ANY na, nx, nm, nma, nmp, npp, npc, npo, nt, nv, nse WHERE
+                na : 0..andar_maximo & nx : NAT & nm : DIRECOES &
+                nma : BOOL & nmp : BOOL & npp : BOOL & npc : BOOL &
+                npo : PORTAS & nt : 0..121 & nv : (0..andar_maximo) --> INT &
+                nse : DIRECOES &
+                (acao = 1 => na = andar+1) &
+                (acao = 2 => na = andar-1) &
+                (acao /: {1,2} => na = andar) &
+                (acao : {1,2} & deslocamento < MAXINT => nx = deslocamento+1) &
+                (not(acao : {1,2} & deslocamento < MAXINT) => nx = deslocamento) &
+                deslocamento <= nx &
+                (acao = 8 => nm = subindo) & (acao = 9 => nm = descendo) &
+                (acao = 1 =>
+                    ((andar+1 = andar_maximo or parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE) => nm = parado) &
+                    (not(andar+1 = andar_maximo or parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE) => nm = subindo)) &
+                (acao = 2 =>
+                    ((parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE) => nm = parado) &
+                    (not(parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE) => nm = descendo)) &
+                (acao /: {1,2,8,9} => nm = direcao) &
+                (acao : {1,2} => nma = manutencao_pendente & nmp = FALSE & npp = FALSE & npc = FALSE) &
+                (acao /: {1,2} => nma = manutencao & nmp = manutencao_pendente & npp = parada_pendente & npc = parada_por_cancelamento) &
+                (acao = 6 => npo = aberta) & (acao = 4 => npo = fechada) &
+                (acao /: {4,6} => npo = porta) &
+                (acao = 4 => nt = 0) & (acao /= 4 => nt = segundos_porta_aberta) &
+                (acao = 6 => nv = ultima_visita <+ {andar |-> deslocamento}) &
+                (acao /= 6 => nv = ultima_visita) &
+                ran(nv) <: (-1..nx) &
+                (acao = 8 => nse = subindo) & (acao = 9 => nse = descendo) &
+                (acao = 5 => nse = parado) &
+                (acao = 7 & sentido_atendimento = subindo => nse = descendo) &
+                (acao = 7 & sentido_atendimento = descendo => nse = subindo) &
+                (acao : {3,6} & sentido_atendimento = parado & pedido_subida = TRUE => nse = subindo) &
+                (acao : {3,6} & sentido_atendimento = parado & pedido_subida = FALSE & pedido_descida = TRUE => nse = descendo) &
+                (acao : {3,6} & not(sentido_atendimento = parado & (pedido_subida = TRUE or pedido_descida = TRUE)) => nse = sentido_atendimento) &
+                (acao /: {3,5,6,7,8,9} => nse = sentido_atendimento) &
+                (nma = TRUE => nm = parado) &
+                (nma = TRUE => acao : {1,2} & manutencao_pendente = TRUE) &
+                (nm /= parado => npo = fechada) &
+                (nm /= parado => limite_peso_atingido = FALSE) &
+                (porta_retida = TRUE => nma = FALSE) &
+                (nm = subindo => na < andar_maximo & nse = subindo) &
+                (nm = descendo => na > 0 & nse = descendo)
+            THEN
+                andar := na || deslocamento := nx || direcao := nm ||
+                manutencao := nma || manutencao_pendente := nmp ||
+                parada_pendente := npp || parada_por_cancelamento := npc ||
+                porta := npo || segundos_porta_aberta := nt ||
+                ultima_visita := nv || sentido_atendimento := nse
+            END
+        END;
+
     pendente <-- consultar_parada_pendente =
         BEGIN pendente := parada_pendente END;
 

@@ -28,13 +28,15 @@ DEFINITIONS
    2, 3, 4 = pressionado por 0, 1, 2 segundos;
    5 = cancelamento interno recusado (ate soltar o botao).
    Piscada: 4 e 2 = aceso; 3 e 1 = apagado; 0 = sem piscada. */
-ABSTRACT_VARIABLES
+CONCRETE_VARIABLES
     estado_interno ,
     estado_subida ,
     estado_descida ,
     piscando_interno ,
     piscando_subida ,
-    piscando_descida ,
+    piscando_descida
+
+ABSTRACT_VARIABLES
     historico_paradas
 
 INVARIANT
@@ -205,25 +207,52 @@ OPERATIONS
             piscando_descida := ( 0 .. andar_maximo ) * { 0 }
         END ;
 
-    /* ATENDIMENTO EM PARADA DE PORTA (HLR-010). */
+    /* ATENDIMENTO EM PARADA (HLR-010).
+       Relacao de estado seguinte, com tipos e extremos explicitos.
+       Cada alternativa determina unicamente o novo estado. */
     atender_pedidos_andar ( alvo , sentido ) =
         PRE alvo : 0 .. andar_maximo & sentido : DIRECOES THEN
-            IF estado_interno ( alvo ) /= 0 THEN
-                estado_interno ( alvo ) := 0 ||
-                piscando_interno ( alvo ) := 0
-            END ||
-            /* Em repouso, a subida tem prioridade sobre a descida. */
-            IF ( sentido = subindo or sentido = parado ) & estado_subida ( alvo ) /= 0 THEN
-                estado_subida ( alvo ) := 0 ||
-                piscando_subida ( alvo ) := 0
-            ELSIF ( sentido = descendo or sentido = parado ) & estado_descida ( alvo ) /= 0 THEN
-                estado_descida ( alvo ) := 0 ||
-                piscando_descida ( alvo ) := 0
-            END ||
-            IF size(historico_paradas) < 5 THEN
-                historico_paradas := historico_paradas <- alvo
-            ELSE
-                historico_paradas := tail(historico_paradas) ^ [alvo]
+            ANY ni, ns, nd, npi, nps, npd, nh WHERE
+                ni : (0..andar_maximo) --> (0..5) &
+                ns : (0..andar_maximo) --> (0..4) &
+                nd : (0..andar_maximo) --> (0..4) &
+                npi : (0..andar_maximo) --> (0..4) &
+                nps : (0..andar_maximo) --> (0..4) &
+                npd : (0..andar_maximo) --> (0..4) &
+                nh : seq(0..andar_maximo) &
+                size(nh) <= 5 &
+                ns(andar_maximo) = 0 & nd(0) = 0 &
+                nps(andar_maximo) = 0 & npd(0) = 0 &
+                ni = estado_interno <+ {alvo |-> 0} &
+                (estado_interno(alvo) /= 0 => npi = piscando_interno <+ {alvo |-> 0}) &
+                (estado_interno(alvo) = 0 => npi = piscando_interno) &
+                (sentido : {subindo,parado} & estado_subida(alvo) /= 0 =>
+                    ns = estado_subida <+ {alvo |-> 0} &
+                    nps = piscando_subida <+ {alvo |-> 0}) &
+                (not(sentido : {subindo,parado} & estado_subida(alvo) /= 0) =>
+                    ns = estado_subida & nps = piscando_subida) &
+                (sentido : {descendo,parado} & estado_descida(alvo) /= 0 &
+                    not(sentido : {subindo,parado} & estado_subida(alvo) /= 0) =>
+                    nd = estado_descida <+ {alvo |-> 0} &
+                    npd = piscando_descida <+ {alvo |-> 0}) &
+                (not(sentido : {descendo,parado} & estado_descida(alvo) /= 0 &
+                    not(sentido : {subindo,parado} & estado_subida(alvo) /= 0)) =>
+                    nd = estado_descida & npd = piscando_descida) &
+                (size(historico_paradas) < 5 =>
+                    size(nh) = size(historico_paradas) + 1 &
+                    nh(size(historico_paradas)+1) = alvo &
+                    (!pp.(pp : 1..size(historico_paradas) => nh(pp) = historico_paradas(pp)))) &
+                (size(historico_paradas) = 5 =>
+                    size(nh) = 5 & nh(5) = alvo &
+                    (!pp.(pp : 1..4 => nh(pp) = historico_paradas(pp+1))))
+            THEN
+                estado_interno := ni ||
+                estado_subida := ns ||
+                estado_descida := nd ||
+                piscando_interno := npi ||
+                piscando_subida := nps ||
+                piscando_descida := npd ||
+                historico_paradas := nh
             END
         END ;
 
@@ -278,7 +307,7 @@ OPERATIONS
     historico, quantidade <-- consultar_historico_paradas(posicao) =
         PRE posicao : 1..5 THEN
             quantidade := size(historico_paradas) ||
-            IF posicao : dom(historico_paradas) THEN
+            IF posicao : 1..size(historico_paradas) THEN
                 historico := historico_paradas(posicao)
             ELSE
                 historico := -1
@@ -286,9 +315,9 @@ OPERATIONS
         END;
 
     primeira, ultima <-- consultar_extremos_historico =
-        PRE historico_paradas /= <> THEN
-            primeira := first(historico_paradas) ||
-            ultima := last(historico_paradas)
+        PRE size(historico_paradas) > 0 THEN
+            primeira := historico_paradas(1) ||
+            ultima := historico_paradas(size(historico_paradas))
         END;
 
     alvo <-- sugerir_pedido_qualquer =

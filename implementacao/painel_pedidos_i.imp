@@ -34,33 +34,16 @@ DEFINITIONS
    5 = cancelamento interno recusado (ate soltar o botao).
    Piscada: 4 e 2 = aceso; 3 e 1 = apagado; 0 = sem piscada. */
 CONCRETE_VARIABLES
-    estado_interno ,
-    estado_subida ,
-    estado_descida ,
-    piscando_interno ,
-    piscando_subida ,
-    piscando_descida ,
-    historico_c ,
+    historico_c,
     quantidade_paradas
 
 INVARIANT
-    estado_interno : ( 0 .. andar_maximo ) --> ( 0 .. 5 ) &
-    estado_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    estado_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    piscando_interno : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    piscando_subida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    piscando_descida : ( 0 .. andar_maximo ) --> ( 0 .. 4 ) &
-    historico_c : ( 0 .. 4 ) --> ( 0 .. andar_maximo ) &
-    quantidade_paradas : 0 .. 5 &
-    estado_subida ( andar_maximo ) = 0 &
-    estado_descida ( 0 ) = 0 &
-    piscando_subida ( andar_maximo ) = 0 &
-    piscando_descida ( 0 ) = 0 &
-    /* Unica concretizacao de dados nao identica: a sequencia do historico.
-       As seis funcoes de botoes possuem os mesmos nomes nos dois niveis. */
+    historico_c : (0..4) --> (0..andar_maximo) &
+    quantidade_paradas : 0..5 &
     quantidade_paradas = size(historico_paradas) &
     dom(historico_paradas) = 1..quantidade_paradas &
-    historico_paradas = %pp.(pp : 1..quantidade_paradas | historico_c(pp - 1))
+    historico_paradas = %pp.(pp : 1..quantidade_paradas | historico_c(pp-1)) &
+    !pp.(pp : 1..quantidade_paradas => historico_paradas(pp) = historico_c(pp-1))
 
 INITIALISATION
     estado_interno := ( 0 .. andar_maximo ) * { 0 } ;
@@ -112,7 +95,7 @@ LOCAL_OPERATIONS
             estado_descida : (0..andar_maximo) --> (0..4)
         THEN
             ANY escolhido WHERE
-                escolhido : (-1)..4 & ESCOLHA(escolhido)
+                escolhido : (-1)..andar_maximo & ESCOLHA(escolhido)
             THEN
                 candidato := escolhido
             END
@@ -178,21 +161,49 @@ LOCAL_OPERATIONS
             END
         END ;
 
-    registrar_parada ( alvo ) =
-        PRE
-            alvo : 0 .. andar_maximo &
-            historico_c : ( 0 .. 4 ) --> ( 0 .. andar_maximo ) &
-            quantidade_paradas : 0 .. 5
+    /* Calculo escalar puro: nao modifica os arrays nem o historico. */
+    ni, ns, nd, npi, nps, npd <-- calcular_atendimento(ii, ss, dd, ip, sp, dp, sentido) =
+        PRE ii : 0..5 & ss : 0..4 & dd : 0..4 &
+            ip : 0..4 & sp : 0..4 & dp : 0..4 & sentido : DIRECOES
         THEN
-            IF quantidade_paradas < 5 THEN
-                historico_c ( quantidade_paradas ) := alvo ||
-                quantidade_paradas := quantidade_paradas + 1
-            ELSE
-                historico_c := {0 |-> historico_c(1),
-                                1 |-> historico_c(2),
-                                2 |-> historico_c(3),
-                                3 |-> historico_c(4),
-                                4 |-> alvo}
+            ANY vi, vs, vd, vpi, vps, vpd WHERE
+                vi : 0..5 & vi = 0 & vs : 0..4 & vd : 0..4 &
+                vpi : 0..4 & vps : 0..4 & vpd : 0..4 &
+                (ii /= 0 => vpi = 0) & (ii = 0 => vpi = ip) &
+                (sentido : {subindo,parado} & ss /= 0 => vs = 0 & vps = 0) &
+                (not(sentido : {subindo,parado} & ss /= 0) => vs = ss & vps = sp) &
+                (sentido : {descendo,parado} & dd /= 0 &
+                    not(sentido : {subindo,parado} & ss /= 0) => vd = 0 & vpd = 0) &
+                (not(sentido : {descendo,parado} & dd /= 0 &
+                    not(sentido : {subindo,parado} & ss /= 0)) => vd = dd & vpd = dp) &
+                (ss = 0 => vs = 0 & vps = sp) &
+                (dd = 0 => vd = 0 & vpd = dp)
+            THEN
+                ni := vi || ns := vs || nd := vd ||
+                npi := vpi || nps := vps || npd := vpd
+            END
+        END ;
+
+    /* Contrato relacional: uma unica transicao, sem duplicar o
+       caminho de atendimento para cada tamanho do historico. */
+    registrar_parada(alvo) =
+        PRE
+            alvo : 0..andar_maximo &
+            historico_c : (0..4) --> (0..andar_maximo) &
+            quantidade_paradas : 0..5
+        THEN
+            ANY novo_historico, nova_quantidade WHERE
+                novo_historico : (0..4) --> (0..andar_maximo) & nova_quantidade : 0..5 &
+                (quantidade_paradas < 5 =>
+                    nova_quantidade = quantidade_paradas + 1 &
+                    novo_historico(quantidade_paradas) = alvo &
+                    (!kk.(kk : 0..4 & kk /= quantidade_paradas => novo_historico(kk) = historico_c(kk)))) &
+                (quantidade_paradas = 5 =>
+                    nova_quantidade = 5 &
+                    (!kk.(kk : 0..3 => novo_historico(kk) = historico_c(kk+1))) &
+                    novo_historico(4) = alvo)
+            THEN
+                historico_c := novo_historico || quantidade_paradas := nova_quantidade
             END
         END
 
@@ -231,130 +242,112 @@ OPERATIONS
 
     candidato <-- escolher_interno_preservado =
         BEGIN
-            VAR in0, in1, in2, in3, in4, su0, su1, su2, su3, su4, de0, de1, de2, de3, de4 IN
-                in0 := estado_interno(0);
-                in1 := estado_interno(1);
-                in2 := estado_interno(2);
-                in3 := estado_interno(3);
-                in4 := estado_interno(4);
-                su0 := estado_subida(0);
-                su1 := estado_subida(1);
-                su2 := estado_subida(2);
-                su3 := estado_subida(3);
-                su4 := estado_subida(4);
-                de0 := estado_descida(0);
-                de1 := estado_descida(1);
-                de2 := estado_descida(2);
-                de3 := estado_descida(3);
-                de4 := estado_descida(4);
-                IF (in0 /= 0 & in0 /= 4) or
-                   (in1 /= 0 & in1 /= 4) or
-                   (in2 /= 0 & in2 /= 4) or
-                   (in3 /= 0 & in3 /= 4) or
-                   (in4 /= 0 & in4 /= 4) or
-                   (su0 /= 0 & su0 /= 4) or
-                   (su1 /= 0 & su1 /= 4) or
-                   (su2 /= 0 & su2 /= 4) or
-                   (su3 /= 0 & su3 /= 4) or
-                   (su4 /= 0 & su4 /= 4) or
-                   (de0 /= 0 & de0 /= 4) or
-                   (de1 /= 0 & de1 /= 4) or
-                   (de2 /= 0 & de2 /= 4) or
-                   (de3 /= 0 & de3 /= 4) or
-                   (de4 /= 0 & de4 /= 4) THEN
-                    candidato := -1
-                ELSIF in0 = 4 THEN
-                    candidato := 0
-                ELSIF in1 = 4 THEN
-                    candidato := 1
-                ELSIF in2 = 4 THEN
-                    candidato := 2
-                ELSIF in3 = 4 THEN
-                    candidato := 3
-                ELSIF in4 = 4 THEN
-                    candidato := 4
-                ELSE
-                    candidato := -1
-                END
+            VAR indice, primeiro, restante, ii, ss, dd IN
+                indice := 0;
+                primeiro := -1;
+                restante := FALSE;
+                WHILE indice <= andar_maximo DO
+                    ii := estado_interno(indice);
+                    ss := estado_subida(indice);
+                    dd := estado_descida(indice);
+                    IF primeiro = -1 & ii = 4 THEN primeiro := indice END;
+                    restante := bool(restante = TRUE or (ii /= 0 & ii /= 4) or
+                                       (ss /= 0 & ss /= 4) or (dd /= 0 & dd /= 4));
+                    indice := indice + 1
+                INVARIANT
+                    indice : 0..(andar_maximo+1) & primeiro : (-1)..andar_maximo & restante : BOOL &
+                    (restante = TRUE <=> #aa.(aa : 0..(indice-1) & PEDIDO_RESTANTE(aa))) &
+                    (primeiro = -1 => !aa.(aa : 0..(indice-1) => estado_interno(aa) /= 4)) &
+                    (primeiro /= -1 => primeiro : 0..(indice-1) & estado_interno(primeiro) = 4 &
+                        !aa.(aa : 0..(primeiro-1) => estado_interno(aa) /= 4))
+                VARIANT andar_maximo+1-indice
+                END;
+                IF restante = TRUE THEN candidato := -1 ELSE candidato := primeiro END
             END
         END ;
 
     atualizar_estados =
         BEGIN
-            VAR vei0, vei1, vei2, vei3, vei4, nei0, nei1, nei2, nei3, nei4 IN
-                vei0 := estado_interno(0);
-                vei1 := estado_interno(1);
-                vei2 := estado_interno(2);
-                vei3 := estado_interno(3);
-                vei4 := estado_interno(4);
-                nei0 <-- proximo_pedido(vei0);
-                nei1 <-- proximo_pedido(vei1);
-                nei2 <-- proximo_pedido(vei2);
-                nei3 <-- proximo_pedido(vei3);
-                nei4 <-- proximo_pedido(vei4);
-                estado_interno := { 0 |-> nei0, 1 |-> nei1, 2 |-> nei2, 3 |-> nei3, 4 |-> nei4 }
-            END;
-            VAR ves0, ves1, ves2, ves3, nes0, nes1, nes2, nes3 IN
-                ves0 := estado_subida(0);
-                ves1 := estado_subida(1);
-                ves2 := estado_subida(2);
-                ves3 := estado_subida(3);
-                nes0 <-- proximo_pedido_externo(ves0);
-                nes1 <-- proximo_pedido_externo(ves1);
-                nes2 <-- proximo_pedido_externo(ves2);
-                nes3 <-- proximo_pedido_externo(ves3);
-                estado_subida := { 0 |-> nes0, 1 |-> nes1, 2 |-> nes2, 3 |-> nes3, 4 |-> 0 }
-            END;
-            VAR ved1, ved2, ved3, ved4, ned1, ned2, ned3, ned4 IN
-                ved1 := estado_descida(1);
-                ved2 := estado_descida(2);
-                ved3 := estado_descida(3);
-                ved4 := estado_descida(4);
-                ned1 <-- proximo_pedido_externo(ved1);
-                ned2 <-- proximo_pedido_externo(ved2);
-                ned3 <-- proximo_pedido_externo(ved3);
-                ned4 <-- proximo_pedido_externo(ved4);
-                estado_descida := { 0 |-> 0, 1 |-> ned1, 2 |-> ned2, 3 |-> ned3, 4 |-> ned4 }
+            VAR indice, antigo, novo IN
+                indice := 0;
+                WHILE indice <= andar_maximo DO
+                    antigo := estado_interno(indice);
+                    novo <-- proximo_pedido(antigo);
+                    estado_interno(indice) := novo;
+                    antigo := estado_subida(indice);
+                    novo <-- proximo_pedido_externo(antigo);
+                    estado_subida(indice) := novo;
+                    antigo := estado_descida(indice);
+                    novo <-- proximo_pedido_externo(antigo);
+                    estado_descida(indice) := novo;
+                    indice := indice + 1
+                INVARIANT
+                    indice : 0..(andar_maximo+1) &
+                    estado_interno : (0..andar_maximo) --> (0..5) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PEDIDO(estado_interno$0(aa), estado_interno(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => estado_interno(aa) = estado_interno$0(aa)) &
+                    estado_subida : (0..andar_maximo) --> (0..4) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PEDIDO(estado_subida$0(aa), estado_subida(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => estado_subida(aa) = estado_subida$0(aa)) &
+                    estado_descida : (0..andar_maximo) --> (0..4) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PEDIDO(estado_descida$0(aa), estado_descida(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => estado_descida(aa) = estado_descida$0(aa)) &
+                    estado_subida(andar_maximo) = 0 &
+                    estado_descida(0) = 0
+                VARIANT andar_maximo + 1 - indice
+                END
             END
         END ;
 
     atualizar_piscadas =
         BEGIN
-            VAR vpi0, vpi1, vpi2, vpi3, vpi4, npi0, npi1, npi2, npi3, npi4 IN
-                vpi0 := piscando_interno(0);
-                vpi1 := piscando_interno(1);
-                vpi2 := piscando_interno(2);
-                vpi3 := piscando_interno(3);
-                vpi4 := piscando_interno(4);
-                npi0 <-- proxima_piscada(vpi0);
-                npi1 <-- proxima_piscada(vpi1);
-                npi2 <-- proxima_piscada(vpi2);
-                npi3 <-- proxima_piscada(vpi3);
-                npi4 <-- proxima_piscada(vpi4);
-                piscando_interno := { 0 |-> npi0, 1 |-> npi1, 2 |-> npi2, 3 |-> npi3, 4 |-> npi4 }
-            END;
-            VAR vps0, vps1, vps2, vps3, nps0, nps1, nps2, nps3 IN
-                vps0 := piscando_subida(0);
-                vps1 := piscando_subida(1);
-                vps2 := piscando_subida(2);
-                vps3 := piscando_subida(3);
-                nps0 <-- proxima_piscada(vps0);
-                nps1 <-- proxima_piscada(vps1);
-                nps2 <-- proxima_piscada(vps2);
-                nps3 <-- proxima_piscada(vps3);
-                piscando_subida := { 0 |-> nps0, 1 |-> nps1, 2 |-> nps2, 3 |-> nps3, 4 |-> 0 }
-            END;
-            VAR vpd1, vpd2, vpd3, vpd4, npd1, npd2, npd3, npd4 IN
-                vpd1 := piscando_descida(1);
-                vpd2 := piscando_descida(2);
-                vpd3 := piscando_descida(3);
-                vpd4 := piscando_descida(4);
-                npd1 <-- proxima_piscada(vpd1);
-                npd2 <-- proxima_piscada(vpd2);
-                npd3 <-- proxima_piscada(vpd3);
-                npd4 <-- proxima_piscada(vpd4);
-                piscando_descida := { 0 |-> 0, 1 |-> npd1, 2 |-> npd2, 3 |-> npd3, 4 |-> npd4 }
+            VAR indice, antigo, novo IN
+                indice := 0;
+                WHILE indice <= andar_maximo DO
+                    antigo := piscando_interno(indice);
+                    novo <-- proxima_piscada(antigo);
+                    piscando_interno(indice) := novo;
+                    antigo := piscando_subida(indice);
+                    novo <-- proxima_piscada(antigo);
+                    piscando_subida(indice) := novo;
+                    antigo := piscando_descida(indice);
+                    novo <-- proxima_piscada(antigo);
+                    piscando_descida(indice) := novo;
+                    indice := indice + 1
+                INVARIANT
+                    indice : 0..(andar_maximo+1) &
+                    piscando_interno : (0..andar_maximo) --> (0..4) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PISCA(piscando_interno$0(aa), piscando_interno(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => piscando_interno(aa) = piscando_interno$0(aa)) &
+                    piscando_subida : (0..andar_maximo) --> (0..4) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PISCA(piscando_subida$0(aa), piscando_subida(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => piscando_subida(aa) = piscando_subida$0(aa)) &
+                    piscando_descida : (0..andar_maximo) --> (0..4) &
+                    !aa.(aa : 0..andar_maximo & aa < indice => PASSO_PISCA(piscando_descida$0(aa), piscando_descida(aa))) &
+                    !aa.(aa : 0..andar_maximo & aa >= indice => piscando_descida(aa) = piscando_descida$0(aa)) &
+                    piscando_subida(andar_maximo) = 0 &
+                    piscando_descida(0) = 0
+                VARIANT andar_maximo + 1 - indice
+                END
             END
+        END ;
+
+    ni, ns, nd, npi, nps, npd <-- calcular_atendimento(ii, ss, dd, ip, sp, dp, sentido) =
+        BEGIN
+            ni := 0;
+            ns := ss;
+            nd := dd;
+            npi := ip;
+            nps := sp;
+            npd := dp;
+            IF (sentido = subindo or sentido = parado) & ss /= 0 THEN
+                ns := 0;
+                nps := 0
+            ELSIF (sentido = descendo or sentido = parado) & dd /= 0 THEN
+                nd := 0;
+                npd := 0
+            END;
+            IF ii /= 0 THEN npi := 0 END
         END ;
 
     registrar_parada ( alvo ) =
@@ -452,22 +445,21 @@ OPERATIONS
 
     atender_pedidos_andar ( alvo , sentido ) =
         BEGIN
-            VAR interno_atual , subida_atual , descida_atual IN
-                interno_atual := estado_interno ( alvo ) ;
-                subida_atual := estado_subida ( alvo ) ;
-                descida_atual := estado_descida ( alvo ) ;
-                IF ( sentido = subindo or sentido = parado ) & subida_atual /= 0 THEN
-                    estado_subida ( alvo ) := 0 ;
-                    piscando_subida ( alvo ) := 0
-                ELSIF ( sentido = descendo or sentido = parado ) & descida_atual /= 0 THEN
-                    estado_descida ( alvo ) := 0 ;
-                    piscando_descida ( alvo ) := 0
-                END ;
-                IF interno_atual /= 0 THEN
-                    estado_interno ( alvo ) := 0 ;
-                    piscando_interno ( alvo ) := 0
-                END ;
-                registrar_parada ( alvo )
+            VAR ii, ss, dd, ip, sp, dp, ni, ns, nd, npi, nps, npd IN
+                ii := estado_interno(alvo);
+                ss := estado_subida(alvo);
+                dd := estado_descida(alvo);
+                ip := piscando_interno(alvo);
+                sp := piscando_subida(alvo);
+                dp := piscando_descida(alvo);
+                ni, ns, nd, npi, nps, npd <-- calcular_atendimento(ii, ss, dd, ip, sp, dp, sentido);
+                estado_interno(alvo) := ni;
+                estado_subida(alvo) := ns;
+                estado_descida(alvo) := nd;
+                piscando_interno(alvo) := npi;
+                piscando_subida(alvo) := nps;
+                piscando_descida(alvo) := npd;
+                registrar_parada(alvo)
             END
         END ;
 

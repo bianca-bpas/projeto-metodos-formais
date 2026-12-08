@@ -3,39 +3,7 @@ REFINES cabine_movimento
 
 SEES configuracao
 
-CONCRETE_VARIABLES
-    andar,
-    direcao,
-    deslocamento,
-    porta,
-    porta_retida,
-    sentido_atendimento,
-    parada_pendente,
-    parada_por_cancelamento,
-    peso,
-    limite_peso_atingido,
-    segundos_porta_aberta,
-    chave_manutencao,
-    manutencao,
-    manutencao_pendente,
-    ultima_visita
-
-INVARIANT
-    andar : 0..andar_maximo &
-    direcao : DIRECOES &
-    deslocamento : NAT &
-    porta : PORTAS &
-    porta_retida : BOOL &
-    sentido_atendimento : DIRECOES &
-    parada_pendente : BOOL &
-    parada_por_cancelamento : BOOL &
-    peso : NAT &
-    limite_peso_atingido : BOOL &
-    segundos_porta_aberta : 0..121 &
-    chave_manutencao : BOOL &
-    manutencao : BOOL &
-    manutencao_pendente : BOOL &
-    ultima_visita : (0..andar_maximo) --> INT
+/* Estado concreto herdado de cabine_movimento. */
 
 INITIALISATION
     andar := 0;
@@ -204,6 +172,58 @@ OPERATIONS
 
     entrar_em_reposo(sem_pedidos) =
         BEGIN sentido_atendimento := parado END;
+
+    /* Mesmo comportamento das operacoes individuais. O CASE e provado
+       aqui, onde o estado da cabine e concreto, e nao no controlador. */
+    executar_acao_cabine(acao, pedido_proximo, pedido_adiante, pedido_subida, pedido_descida) =
+        BEGIN
+            CASE acao OF
+                EITHER 1 THEN
+                    andar := andar + 1;
+                    IF deslocamento < MAXINT THEN deslocamento := deslocamento + 1 END;
+                    IF andar = andar_maximo or parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE THEN
+                        direcao := parado
+                    END;
+                    manutencao := manutencao_pendente;
+                    manutencao_pendente := FALSE;
+                    parada_pendente := FALSE;
+                    parada_por_cancelamento := FALSE
+                OR 2 THEN
+                    andar := andar - 1;
+                    IF deslocamento < MAXINT THEN deslocamento := deslocamento + 1 END;
+                    IF parada_pendente = TRUE or pedido_proximo = TRUE or pedido_adiante = FALSE THEN
+                        direcao := parado
+                    END;
+                    manutencao := manutencao_pendente;
+                    manutencao_pendente := FALSE;
+                    parada_pendente := FALSE;
+                    parada_por_cancelamento := FALSE
+                OR 3 THEN
+                    IF sentido_atendimento = parado & pedido_subida = TRUE THEN sentido_atendimento := subindo
+                    ELSIF sentido_atendimento = parado & pedido_descida = TRUE THEN sentido_atendimento := descendo END
+                OR 4 THEN
+                    porta := fechada;
+                    segundos_porta_aberta := 0
+                OR 5 THEN
+                    sentido_atendimento := parado
+                OR 6 THEN
+                    porta := aberta;
+                    IF sentido_atendimento = parado & pedido_subida = TRUE THEN sentido_atendimento := subindo
+                    ELSIF sentido_atendimento = parado & pedido_descida = TRUE THEN sentido_atendimento := descendo END;
+                    ultima_visita(andar) := deslocamento
+                OR 7 THEN
+                    IF sentido_atendimento = subindo THEN sentido_atendimento := descendo ELSE sentido_atendimento := subindo END
+                OR 8 THEN
+                    direcao := subindo;
+                    sentido_atendimento := subindo
+                OR 9 THEN
+                    direcao := descendo;
+                    sentido_atendimento := descendo
+                ELSE
+                    skip
+                END
+            END
+        END;
 
     pendente <-- consultar_parada_pendente =
         BEGIN pendente := parada_pendente END;

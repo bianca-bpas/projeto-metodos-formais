@@ -1,0 +1,505 @@
+IMPLEMENTATION elevador_i
+REFINES elevador
+
+IMPORTS
+    configuracao,
+    painel_pedidos,
+    cabine_movimento
+
+PROMOTES
+    segurar_porta, liberar_porta,
+    liberar_interno, liberar_subida, liberar_descida,
+    atualizar_peso, ajustar_peso, consultar_peso, consultar_folga,
+    consultar_estado, consultar_deslocamento, consultar_visita, consultar_porta,
+    consultar_manutencao, consultar_parada_pendente, consultar_leds, consultar_piscadas,
+    consultar_botoes_pressionados, consultar_botoes_com_tempo,
+    consultar_historico_paradas, consultar_extremos_historico,
+    sugerir_pedido_qualquer, remover_chave_manutencao
+
+/* Estas vistas sao usadas exclusivamente nos contratos e invariantes.
+   O codigo executavel consulta o painel por suas operacoes escalares. */
+DEFINITIONS
+    C_INT == (estado_interno~[1..5]);
+    C_SUB == (estado_subida~[1..4]);
+    C_DES == (estado_descida~[1..4]);
+    C_PEDIDOS == (C_INT \/ C_SUB \/ C_DES);
+    C_VENCE_SUB == (estado_subida~[{4}]);
+    C_VENCE_DES == (estado_descida~[{4}]);
+    C_COMPATIVEL == (estado_interno(andar) /= 0 or
+        (estado_subida(andar) /= 0 & sentido_atendimento /= descendo) or
+        (estado_descida(andar) /= 0 & sentido_atendimento /= subindo));
+    C_ACIMA == (C_PEDIDOS /\ ((andar+1)..andar_maximo));
+    C_ABAIXO == (C_PEDIDOS /\ (0..(andar-1)));
+    C_INVERTER == ((sentido_atendimento = subindo & C_ACIMA = {}) or
+        (sentido_atendimento = descendo & C_ABAIXO = {}));
+    C_ESCOLHER_SUBIDA == (sentido_atendimento = subindo or
+        (sentido_atendimento = parado & andar < andar_maximo &
+         (andar = 0 or C_ABAIXO = {} or
+          (C_ACIMA /= {} &
+           min(C_ACIMA \/ {andar_maximo}) - andar <=
+           andar - max(C_ABAIXO \/ {0})))));
+    C_ESCOLHER_MOVIMENTO == (direcao = parado & porta = fechada &
+        C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+        limite_peso_atingido = FALSE & not(C_INVERTER));
+    C_ACAO(ac) ==
+        ((ac = 1 & direcao = subindo) or
+                 (ac = 2 & direcao = descendo) or
+                 (ac = 3 & direcao = parado & porta = aberta & C_COMPATIVEL) or
+                 (ac = 4 & direcao = parado & porta = aberta &
+                    not(C_COMPATIVEL) & porta_retida = FALSE) or
+                 (ac = 5 & direcao = parado & porta = fechada & C_PEDIDOS = {}) or
+                 (ac = 6 & direcao = parado & porta = fechada & C_COMPATIVEL) or
+                 (ac = 7 & direcao = parado & porta = fechada &
+                    C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+                    limite_peso_atingido = FALSE & C_INVERTER) or
+                 (ac = 8 & C_ESCOLHER_MOVIMENTO & C_ESCOLHER_SUBIDA) or
+                 (ac = 9 & C_ESCOLHER_MOVIMENTO & not(C_ESCOLHER_SUBIDA)) or
+                 (ac = 0 & direcao = parado &
+                    ((porta = aberta & not(C_COMPATIVEL) & porta_retida = TRUE) or
+                     (porta = fechada & C_PEDIDOS /= {} & not(C_COMPATIVEL) &
+                      limite_peso_atingido = TRUE))));
+    C_GUARD(ac) ==
+        ((ac = 1 => direcao = subindo & porta = fechada & limite_peso_atingido = FALSE & andar < andar_maximo) &
+         (ac = 2 => direcao = descendo & porta = fechada & limite_peso_atingido = FALSE & andar > 0) &
+         (ac = 3 => direcao = parado & porta = aberta) &
+         (ac = 4 => direcao = parado & porta = aberta & porta_retida = FALSE) &
+         (ac : {5,6} => direcao = parado & porta = fechada) &
+         (ac = 7 => direcao = parado & porta = fechada & sentido_atendimento : {subindo,descendo}) &
+         (ac = 8 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                       andar < andar_maximo & sentido_atendimento : {parado,subindo}) &
+         (ac = 9 => direcao = parado & porta = fechada & limite_peso_atingido = FALSE &
+                       andar > 0 & sentido_atendimento : {parado,descendo}));
+    C_PARAM(ac,pc,pa,ps,pd) ==
+        (pc : BOOL & pa : BOOL & ps : BOOL & pd : BOOL &
+         (ac = 1 => pc = bool((andar+1) : (C_INT \/ C_SUB)) &
+                    pa = bool(C_PEDIDOS /\ ((andar+2)..andar_maximo) /= {})) &
+         (ac = 2 => pc = bool((andar-1) : (C_INT \/ C_DES)) &
+                    pa = bool(C_PEDIDOS /\ (0..(andar-2)) /= {})) &
+         (ac /: {1,2} => pc = FALSE & pa = FALSE) &
+         ps = bool(andar : C_SUB) & pd = bool(andar : C_DES) &
+         (andar = andar_maximo => ps = FALSE) & (andar = 0 => pd = FALSE) &
+         (ac = 1 & andar = andar_maximo-1 => pa = FALSE) &
+         (ac = 2 & andar = 1 => pa = FALSE))
+
+/* Estado concreto herdado; cada maquina importada mantem seu estado. */
+
+INITIALISATION
+    piscando_abrir := 0;
+    piscando_fechar := 0
+
+LOCAL_OPERATIONS
+
+    ativo <-- existe_pedido_no_pavimento(pav) =
+        PRE pav : 0..andar_maximo THEN
+            ativo := bool(pav : C_PEDIDOS)
+        END;
+
+    /* Sentinela andar_maximo + 1: nao existe pedido acima. */
+    vizinho <-- buscar_acima(base) =
+        PRE base : 0..andar_maximo THEN
+            vizinho := min((C_PEDIDOS /\ ((base+1)..andar_maximo)) \/ {andar_maximo+1})
+        END;
+
+    /* Sentinela -1: nao existe pedido abaixo. */
+    vizinho <-- buscar_abaixo(base) =
+        PRE base : 0..andar_maximo THEN
+            vizinho := max((C_PEDIDOS /\ (0..(base-1))) \/ {(-1)})
+        END;
+
+    /* HLR-006: todos os pedidos ativos sao externos e vencem neste tick. */
+    expiram <-- verificar_expiracao_externa =
+        BEGIN
+            expiram := bool(C_INT = {} & C_SUB = C_VENCE_SUB &
+                            C_DES = C_VENCE_DES & C_SUB \/ C_DES /= {})
+        END;
+
+    novo <-- reduzir_pisca(valor) =
+        PRE valor : 0..4 THEN
+            ANY seguinte WHERE seguinte : 0..4 &
+                (valor = 0 => seguinte = 0) &
+                (valor > 0 => seguinte = valor - 1)
+            THEN novo := seguinte END
+        END;
+
+    /* Contrato relacional: uma unica escolha, sem expandir os IFs
+       da decisao em cada chamada de passo. 0 significa skip. */
+    acao <-- decidir_passo =
+        PRE manutencao = FALSE THEN
+            ANY escolha WHERE
+                escolha : 0..9 & C_ACAO(escolha) & C_GUARD(escolha)
+            THEN
+                acao := escolha
+            END
+        END;
+
+    /* Calcula somente os parametros da operacao importada.
+       Nenhuma variavel de estado e modificada por este contrato local. */
+    compativel, adiante <-- parametros_movimento(pav,mov) =
+        PRE pav : 0..andar_maximo & mov : {subindo,descendo} &
+            (mov = subindo => pav < andar_maximo) &
+            (mov = descendo => pav > 0)
+        THEN
+            ANY pc, pa WHERE
+                pc : BOOL & pa : BOOL &
+                (mov = subindo =>
+                    pc = bool(estado_interno(pav+1) /= 0 or estado_subida(pav+1) /= 0) &
+                    pa = bool(C_PEDIDOS /\ ((pav+2)..andar_maximo) /= {})) &
+                (mov = descendo =>
+                    pc = bool(estado_interno(pav-1) /= 0 or estado_descida(pav-1) /= 0) &
+                    pa = bool(C_PEDIDOS /\ (0..(pav-2)) /= {})) &
+                (mov = subindo & pav = andar_maximo-1 => pa = FALSE) &
+                (mov = descendo & pav = 1 => pa = FALSE)
+            THEN
+                compativel := pc || adiante := pa
+            END
+        END;
+
+    pc, pa, ps, pd <-- preparar_parametros_passo(acao) =
+        PRE acao : 0..9 & manutencao = FALSE & C_ACAO(acao) THEN
+            ANY vpc, vpa, vps, vpd WHERE C_PARAM(acao,vpc,vpa,vps,vpd)
+            THEN pc := vpc || pa := vpa || ps := vps || pd := vpd END
+        END
+
+OPERATIONS
+
+    ativo <-- existe_pedido_no_pavimento(pav) =
+        BEGIN
+            VAR pi, ps, pd, vi, vs, vd IN
+                pi, ps, pd, vi, vs, vd <-- consultar_pedidos(pav);
+                ativo := bool(pi = TRUE or ps = TRUE or pd = TRUE)
+            END
+        END;
+
+    vizinho <-- buscar_acima(base) =
+        BEGIN
+            VAR indice, candidato, existe IN
+                indice := base + 1;
+                candidato := andar_maximo + 1;
+                WHILE indice <= andar_maximo & candidato = andar_maximo + 1 DO
+                    existe <-- existe_pedido_no_pavimento(indice);
+                    IF existe = TRUE THEN
+                        candidato := indice
+                    END;
+                    indice := indice + 1
+                INVARIANT
+                    indice : (base+1)..(andar_maximo+1) &
+                    candidato : (base+1)..(andar_maximo+1) &
+                    (candidato = andar_maximo+1 =>
+                        C_PEDIDOS /\ ((base+1)..(indice-1)) = {}) &
+                    (candidato /= andar_maximo+1 =>
+                        candidato = indice-1 & candidato : C_PEDIDOS &
+                        C_PEDIDOS /\ ((base+1)..(candidato-1)) = {})
+                VARIANT andar_maximo + 1 - indice
+                END;
+                vizinho := candidato
+            END
+        END;
+
+    vizinho <-- buscar_abaixo(base) =
+        BEGIN
+            VAR indice, candidato, existe IN
+                indice := base - 1;
+                candidato := -1;
+                WHILE indice >= 0 & candidato = -1 DO
+                    existe <-- existe_pedido_no_pavimento(indice);
+                    IF existe = TRUE THEN
+                        candidato := indice
+                    END;
+                    indice := indice - 1
+                INVARIANT
+                    indice : (-1)..(base-1) &
+                    candidato : (-1)..(base-1) &
+                    (candidato = -1 =>
+                        C_PEDIDOS /\ ((indice+1)..(base-1)) = {}) &
+                    (candidato /= -1 =>
+                        candidato = indice+1 & candidato : C_PEDIDOS &
+                        C_PEDIDOS /\ ((candidato+1)..(base-1)) = {})
+                VARIANT indice + 1
+                END;
+                vizinho := candidato
+            END
+        END;
+
+    expiram <-- verificar_expiracao_externa =
+        BEGIN
+            VAR indice, todos, algum, pi, ps, pd, vi, vs, vd IN
+                indice := 0;
+                todos := TRUE;
+                algum := FALSE;
+                WHILE indice <= andar_maximo DO
+                    pi, ps, pd, vi, vs, vd <-- consultar_pedidos(indice);
+                    todos := bool(todos = TRUE &
+                                  not(pi = TRUE or (ps = TRUE & vs = FALSE) or
+                                      (pd = TRUE & vd = FALSE)));
+                    algum := bool(algum = TRUE or ps = TRUE or pd = TRUE);
+                    indice := indice + 1
+                INVARIANT
+                    indice : 0..(andar_maximo+1) &
+                    todos = bool(C_INT /\ (0..(indice-1)) = {} &
+                        C_SUB /\ (0..(indice-1)) = C_VENCE_SUB /\ (0..(indice-1)) &
+                        C_DES /\ (0..(indice-1)) = C_VENCE_DES /\ (0..(indice-1))) &
+                    algum = bool((C_SUB \/ C_DES) /\ (0..(indice-1)) /= {})
+                VARIANT andar_maximo + 1 - indice
+                END;
+                expiram := bool(todos = TRUE & algum = TRUE)
+            END
+        END;
+
+    passar_tempo =
+        BEGIN
+            VAR chave, modo, aguarda, pav, mov, cancelar IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    avancar_piscadas_manutencao;
+                    avancar_tempo_porta(FALSE)
+                ELSE
+                    pav, mov <-- consultar_estado;
+                    cancelar := FALSE;
+                    IF mov /= parado THEN
+                        cancelar <-- verificar_expiracao_externa
+                    END;
+                    /* Decisao tomada antes de alterar os pedidos. */
+                    avancar_tempo_porta(cancelar);
+                    avancar_tempo_botoes
+                END
+            END;
+            VAR novo_abrir, novo_fechar IN
+                novo_abrir <-- reduzir_pisca(piscando_abrir);
+                novo_fechar <-- reduzir_pisca(piscando_fechar);
+                piscando_abrir := novo_abrir;
+                piscando_fechar := novo_fechar
+            END
+        END;
+
+    inserir_chave =
+        BEGIN
+            VAR pav, mov IN
+                pav, mov <-- consultar_estado;
+                inserir_chave_manutencao;
+                IF mov = parado THEN
+                    cancelar_todos
+                END
+            END
+        END;
+
+    pressionar_interno(alvo) =
+        BEGIN
+            VAR chave, modo, aguarda IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    piscar_interno(alvo)
+                ELSE
+                    registrar_interno(alvo)
+                END
+            END
+        END;
+
+    pressionar_externo_subida(alvo) =
+        BEGIN
+            VAR chave, modo, aguarda IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    piscar_subida(alvo)
+                ELSE
+                    registrar_externo_subida(alvo)
+                END
+            END
+        END;
+
+    pressionar_externo_descida(alvo) =
+        BEGIN
+            VAR chave, modo, aguarda IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    piscar_descida(alvo)
+                ELSE
+                    registrar_externo_descida(alvo)
+                END
+            END
+        END;
+
+    pressionar_abrir =
+        BEGIN
+            VAR chave, modo, aguarda, pav, mov, estado_porta_lido, tempo,
+                sentido, retida, pi, ps, pd, vi, vs, vd IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    piscando_abrir := 4
+                ELSE
+                    pav, mov <-- consultar_estado;
+                    estado_porta_lido, tempo <-- consultar_porta;
+                    IF mov = parado & estado_porta_lido = fechada THEN
+                        sentido, retida <-- consultar_controle;
+                        pi, ps, pd, vi, vs, vd <-- consultar_pedidos(pav);
+                        abrir_porta(ps,pd);
+                        /* A especificacao usa o sentido anterior a abertura. */
+                        IF pi = TRUE or (ps = TRUE & sentido /= descendo) or
+                           (pd = TRUE & sentido /= subindo) THEN
+                            atender_pedidos_andar(pav,sentido)
+                        END
+                    END
+                END
+            END
+        END;
+
+    pressionar_fechar =
+        BEGIN
+            VAR chave, modo, aguarda, pav, mov, estado_porta_lido, tempo,
+                sentido, retida IN
+                chave, modo, aguarda <-- consultar_manutencao;
+                IF modo = TRUE THEN
+                    piscando_fechar := 4
+                ELSE
+                    pav, mov <-- consultar_estado;
+                    estado_porta_lido, tempo <-- consultar_porta;
+                    sentido, retida <-- consultar_controle;
+                    IF mov = parado & estado_porta_lido = aberta & retida = FALSE THEN
+                        fechar_porta
+                    END
+                END
+            END
+        END;
+
+    novo <-- reduzir_pisca(valor) =
+        BEGIN
+            IF valor > 0 THEN
+                novo := valor - 1
+            ELSE
+                novo := 0
+            END
+        END;
+
+    acao <-- decidir_passo =
+        BEGIN
+            VAR pav, mov, sentido, retida, estado_porta_lido, tempo,
+                peso_lido, sobrecarga, pi, ps, pd, vi, vs, vd,
+                viz_acima, viz_abaixo, compativel IN
+                pav, mov <-- consultar_estado;
+                IF mov = subindo THEN
+                    acao := 1
+                ELSIF mov = descendo THEN
+                    acao := 2
+                ELSE
+                    estado_porta_lido, tempo <-- consultar_porta;
+                    sentido, retida <-- consultar_controle;
+                    pi, ps, pd, vi, vs, vd <-- consultar_pedidos(pav);
+                    compativel := bool(pi = TRUE or (ps = TRUE & sentido /= descendo) or
+                                       (pd = TRUE & sentido /= subindo));
+                    IF estado_porta_lido = aberta THEN
+                        IF compativel = TRUE THEN
+                            acao := 3
+                        ELSIF retida = FALSE THEN
+                            acao := 4
+                        ELSE
+                            acao := 0
+                        END
+                    ELSE
+                        viz_acima <-- buscar_acima(pav);
+                        viz_abaixo <-- buscar_abaixo(pav);
+                        IF pi = FALSE & ps = FALSE & pd = FALSE &
+                           viz_acima = andar_maximo+1 & viz_abaixo = -1 THEN
+                            acao := 5
+                        ELSIF compativel = TRUE THEN
+                            acao := 6
+                        ELSE
+                            peso_lido, sobrecarga <-- consultar_peso;
+                            IF sobrecarga = TRUE THEN
+                                acao := 0
+                            ELSIF (sentido = subindo & viz_acima = andar_maximo+1) or
+                                  (sentido = descendo & viz_abaixo = -1) THEN
+                                acao := 7
+                            ELSIF sentido = subindo or
+                                  (sentido = parado & pav < andar_maximo &
+                                   (pav = 0 or viz_abaixo = -1 or
+                                    (viz_acima <= andar_maximo &
+                                     viz_acima - pav <= pav - viz_abaixo))) THEN
+                                acao := 8
+                            ELSE
+                                acao := 9
+                            END
+                        END
+                    END
+                END
+            END
+        END;
+
+    compativel, adiante <-- parametros_movimento(pav,mov) =
+        BEGIN
+            VAR proximo, pi, ps, pd, vi, vs, vd, vizinho IN
+                IF mov = subindo THEN
+                    proximo := pav + 1;
+                    pi, ps, pd, vi, vs, vd <-- consultar_pedidos(proximo);
+                    compativel := bool(pi = TRUE or ps = TRUE);
+                    vizinho <-- buscar_acima(proximo);
+                    adiante := bool(vizinho <= andar_maximo)
+                ELSE
+                    proximo := pav - 1;
+                    pi, ps, pd, vi, vs, vd <-- consultar_pedidos(proximo);
+                    compativel := bool(pi = TRUE or pd = TRUE);
+                    vizinho <-- buscar_abaixo(proximo);
+                    adiante := bool(vizinho >= 0)
+                END
+            END
+        END;
+
+    pc, pa, ps, pd <-- preparar_parametros_passo(acao) =
+        BEGIN
+            VAR pav, mov, pi, vi, vs, vd IN
+                pav, mov <-- consultar_estado;
+                pi, ps, pd, vi, vs, vd <-- consultar_pedidos(pav);
+                IF acao = 1 THEN
+                    pc, pa <-- parametros_movimento(pav,subindo)
+                ELSIF acao = 2 THEN
+                    pc, pa <-- parametros_movimento(pav,descendo)
+                ELSE
+                    pc := FALSE;
+                    pa := FALSE
+                END
+            END
+        END;
+
+    passo =
+        BEGIN
+            VAR acao, pav, mov, chave, modo, aguarda, sentido, retida, pc, pa, ps, pd IN
+                acao <-- decidir_passo;
+                pav, mov <-- consultar_estado;
+                chave, modo, aguarda <-- consultar_manutencao;
+                sentido, retida <-- consultar_controle;
+                pc, pa, ps, pd <-- preparar_parametros_passo(acao);
+                executar_acao_cabine(acao,pc,pa,ps,pd);
+                IF (acao = 1 or acao = 2) & aguarda = TRUE THEN
+                    cancelar_todos
+                ELSIF acao = 3 or acao = 6 THEN
+                    atender_pedidos_andar(pav,sentido)
+                END
+            END
+        END;
+
+    led_abrir, led_fechar <-- consultar_leds_porta =
+        BEGIN
+            led_abrir := bool(piscando_abrir = 4 or piscando_abrir = 2);
+            led_fechar := bool(piscando_fechar = 4 or piscando_fechar = 2)
+        END;
+
+    pavimento_exibido, direcao_exibida,
+    aviso_manutencao_interno, aviso_manutencao_externo,
+    aviso_sobrecarga_interno, aviso_porta_externo <-- consultar_visores =
+        BEGIN
+            VAR chave, modo, aguarda, peso_lido, sobrecarga, estado_porta_lido, tempo IN
+                pavimento_exibido, direcao_exibida <-- consultar_estado;
+                chave, modo, aguarda <-- consultar_manutencao;
+                aviso_manutencao_interno := modo;
+                aviso_manutencao_externo := modo;
+                peso_lido, sobrecarga <-- consultar_peso;
+                aviso_sobrecarga_interno := sobrecarga;
+                estado_porta_lido, tempo <-- consultar_porta;
+                aviso_porta_externo := bool(tempo > 120)
+            END
+        END;
+
+    pisca_abrir, pisca_fechar <-- consultar_piscadas_porta =
+        BEGIN
+            pisca_abrir := piscando_abrir;
+            pisca_fechar := piscando_fechar
+        END
+END
