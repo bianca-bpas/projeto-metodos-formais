@@ -16,3 +16,4 @@ void configuracao__INITIALISATION(void)
     
     ;
 }
+

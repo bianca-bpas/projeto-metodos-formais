@@ -11,21 +11,21 @@
 /* Array and record constants */
 /* Clause CONCRETE_VARIABLES */
 
-static int32_t cabine_movimento__andar;
-static configuracao__DIRECOES cabine_movimento__direcao;
-static int32_t cabine_movimento__deslocamento;
-static configuracao__PORTAS cabine_movimento__porta;
-static bool cabine_movimento__porta_retida;
-static configuracao__DIRECOES cabine_movimento__sentido_atendimento;
-static bool cabine_movimento__parada_pendente;
-static bool cabine_movimento__parada_por_cancelamento;
-static int32_t cabine_movimento__peso;
-static bool cabine_movimento__limite_peso_atingido;
-static int32_t cabine_movimento__segundos_porta_aberta;
-static bool cabine_movimento__chave_manutencao;
-static bool cabine_movimento__manutencao;
-static bool cabine_movimento__manutencao_pendente;
-static int32_t cabine_movimento__ultima_visita[configuracao__andar_maximo+1];
+int32_t cabine_movimento__andar;
+configuracao__DIRECOES cabine_movimento__direcao;
+int32_t cabine_movimento__deslocamento;
+configuracao__PORTAS cabine_movimento__porta;
+bool cabine_movimento__porta_retida;
+configuracao__DIRECOES cabine_movimento__sentido_atendimento;
+bool cabine_movimento__parada_pendente;
+bool cabine_movimento__parada_por_cancelamento;
+int32_t cabine_movimento__peso;
+bool cabine_movimento__limite_peso_atingido;
+int32_t cabine_movimento__segundos_porta_aberta;
+int32_t cabine_movimento__ultima_visita[configuracao__andar_maximo+1];
+bool cabine_movimento__chave_manutencao;
+bool cabine_movimento__manutencao;
+bool cabine_movimento__manutencao_pendente;
 /* Clause INITIALISATION */
 void cabine_movimento__INITIALISATION(void)
 {
@@ -242,6 +242,122 @@ void cabine_movimento__entrar_em_reposo(bool sem_pedidos)
     cabine_movimento__sentido_atendimento = configuracao__parado;
 }
 
+void cabine_movimento__executar_acao_cabine(int32_t acao, bool pedido_proximo, bool pedido_adiante, bool pedido_subida, bool pedido_descida)
+{
+    switch(acao)
+    {
+        case 1 : {
+            
+            cabine_movimento__andar = cabine_movimento__andar+1;
+            if((cabine_movimento__deslocamento) < (2147483647))
+            {
+                cabine_movimento__deslocamento = cabine_movimento__deslocamento+1;
+            }
+            if((((cabine_movimento__andar == configuracao__andar_maximo) ||
+                    (cabine_movimento__parada_pendente == true)) ||
+                (pedido_proximo == true)) ||
+            (pedido_adiante == false))
+            {
+                cabine_movimento__direcao = configuracao__parado;
+            }
+            cabine_movimento__manutencao = cabine_movimento__manutencao_pendente;
+            cabine_movimento__manutencao_pendente = false;
+            cabine_movimento__parada_pendente = false;
+            cabine_movimento__parada_por_cancelamento = false;
+            break;
+        }
+        case 2 : {
+            
+            cabine_movimento__andar = cabine_movimento__andar-1;
+            if((cabine_movimento__deslocamento) < (2147483647))
+            {
+                cabine_movimento__deslocamento = cabine_movimento__deslocamento+1;
+            }
+            if(((cabine_movimento__parada_pendente == true) ||
+                (pedido_proximo == true)) ||
+            (pedido_adiante == false))
+            {
+                cabine_movimento__direcao = configuracao__parado;
+            }
+            cabine_movimento__manutencao = cabine_movimento__manutencao_pendente;
+            cabine_movimento__manutencao_pendente = false;
+            cabine_movimento__parada_pendente = false;
+            cabine_movimento__parada_por_cancelamento = false;
+            break;
+        }
+        case 3 : {
+            
+            if((cabine_movimento__sentido_atendimento == configuracao__parado) &&
+            (pedido_subida == true))
+            {
+                cabine_movimento__sentido_atendimento = configuracao__subindo;
+            }
+            else if((cabine_movimento__sentido_atendimento == configuracao__parado) &&
+            (pedido_descida == true))
+            {
+                cabine_movimento__sentido_atendimento = configuracao__descendo;
+            }
+            break;
+        }
+        case 4 : {
+            
+            cabine_movimento__porta = configuracao__fechada;
+            cabine_movimento__segundos_porta_aberta = 0;
+            break;
+        }
+        case 5 : {
+            
+            cabine_movimento__sentido_atendimento = configuracao__parado;
+            break;
+        }
+        case 6 : {
+            
+            cabine_movimento__porta = configuracao__aberta;
+            if((cabine_movimento__sentido_atendimento == configuracao__parado) &&
+            (pedido_subida == true))
+            {
+                cabine_movimento__sentido_atendimento = configuracao__subindo;
+            }
+            else if((cabine_movimento__sentido_atendimento == configuracao__parado) &&
+            (pedido_descida == true))
+            {
+                cabine_movimento__sentido_atendimento = configuracao__descendo;
+            }
+            cabine_movimento__ultima_visita[cabine_movimento__andar] = cabine_movimento__deslocamento;
+            break;
+        }
+        case 7 : {
+            
+            if(cabine_movimento__sentido_atendimento == configuracao__subindo)
+            {
+                cabine_movimento__sentido_atendimento = configuracao__descendo;
+            }
+            else
+            {
+                cabine_movimento__sentido_atendimento = configuracao__subindo;
+            }
+            break;
+        }
+        case 8 : {
+            
+            cabine_movimento__direcao = configuracao__subindo;
+            cabine_movimento__sentido_atendimento = configuracao__subindo;
+            break;
+        }
+        case 9 : {
+            
+            cabine_movimento__direcao = configuracao__descendo;
+            cabine_movimento__sentido_atendimento = configuracao__descendo;
+            break;
+        }
+        default : {
+            
+            ;
+            break;
+        }
+    }
+}
+
 void cabine_movimento__consultar_parada_pendente(bool *pendente)
 {
     (*pendente) = cabine_movimento__parada_pendente;
@@ -306,3 +422,4 @@ void cabine_movimento__consultar_controle(configuracao__DIRECOES *sentido_atual,
     (*sentido_atual) = cabine_movimento__sentido_atendimento;
     (*retida) = cabine_movimento__porta_retida;
 }
+
