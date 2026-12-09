@@ -97,3 +97,21 @@ com sessões, API e SSE. Celulares usam `/pavimento/0` a `/pavimento/4`, o table
 usa `/cabine` e a visualização usa `/animacao`. Todos compartilham a mesma cabine.
 O guia inclui compilação, códigos por variáveis de ambiente, testes e acesso
 HTTPS pelo plano gratuito do ngrok, sem comprar domínio.
+
+## Demonstração - Interface Web
+### Animação do elevador
+
+<img src="web/images/animação.png" alt="Visualização animada do elevador" width="725">
+
+### Painel do pavimento
+
+<img src="web/images/pavimento.png" alt="Painel externo de um pavimento" width="420">
+
+### Painel da cabine
+
+<img src="web/images/painel_cabine.png" alt="Painel interno da cabine" width="436">
+
+### Controles da simulação
+
+<img src="web/images/controle_simulação.png" alt="Controles da simulação" width="443">
+
