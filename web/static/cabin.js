@@ -7,7 +7,7 @@ export function setup(root) {
   const badge = document.createElement('p'); badge.className='cabin-badge'; badge.textContent='ELEVADOR · 450 kg';
   plate.append(badge, document.getElementById('display'), document.getElementById('warnings'), root);
   const destinations = document.createElement('div'); destinations.className='buttons cabin-destinations';
-  for(const i of [4,3,2,1,0]) {
+  for(const i of [3,4,1,2,0]) {
     const b=holdButton(i===0?'T':String(i),'interno',i);
     b.setAttribute('aria-label',i===0?'Destino térreo':`Destino pavimento ${i}`);
     destinations.append(b);

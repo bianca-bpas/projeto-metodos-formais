@@ -53,7 +53,8 @@
   .panel-instruction { @apply mt-6 text-center text-sm text-slate-600; }
   .call-buttons, .cabin-panel .cabin-doors { @apply my-5 flex justify-center gap-6 sm:gap-9; }
   .floor-panel .call-buttons { @apply my-5 flex-col items-center gap-4; }
-  .floor-panel .call-buttons button { @apply h-14 w-14 text-4xl sm:h-16 sm:w-16; }
+  .floor-panel .call-buttons button { @apply flex h-16 w-16 items-center justify-center sm:h-20 sm:w-20; }
+  .floor-panel .call-buttons .call-arrow { @apply inline-block text-5xl leading-none sm:text-6xl; transform:scaleX(1.2); }
   .floor-panel .call-buttons button.active {
     border-color:#a8e26f;
     color:var(--color-slate-700);
@@ -83,7 +84,8 @@
   .cabin-badge { @apply mb-5 text-center text-xs font-bold tracking-widest text-slate-600; }
   .cabin-panel #display { @apply text-5xl sm:text-6xl; }
   .cabin-panel #warnings { @apply mt-3 text-center text-sm text-orange-900; }
-  .cabin-panel .cabin-destinations { @apply mx-auto my-7 flex w-fit flex-col items-center gap-4; }
+  .cabin-panel .cabin-destinations { @apply mx-auto my-7 grid w-fit grid-cols-2 gap-4; }
+  .cabin-panel .cabin-destinations button:last-child { grid-column:1 / -1; justify-self:center; }
   .cabin-panel .cabin-doors { @apply border-t border-slate-400 pt-6; }
   .cabin-panel .cabin-doors button { @apply text-base sm:text-lg; }
   .cabin-panel .cabin-hold { @apply mx-auto my-6 block w-full max-w-72 text-sm; }

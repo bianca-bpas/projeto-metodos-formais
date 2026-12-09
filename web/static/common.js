@@ -115,6 +115,37 @@ function renderBuilding() {
   const get = id => svg.querySelector('#'+id);
   if (!get('cabine_animada')) return;
   const lift = get('cabine_animada');
+  const ducks = get('patos_cabine');
+  const duckCount = Math.max(0, Math.floor(state.peso / 75));
+  if (ducks) ducks.setAttribute('visibility', state.porta === 0 ? 'visible' : 'hidden');
+  if (ducks && ducks.dataset.count !== String(duckCount)) {
+    ducks.dataset.count = String(duckCount);
+    ducks.setAttribute('aria-label', `${duckCount} pato${duckCount === 1 ? '' : 's'} na cabine`);
+    ducks.replaceChildren();
+    const visible = Math.min(duckCount, 12);
+    for (let i = 0; i < visible; i++) {
+      const row = Math.floor(i / 4);
+      const rowSize = Math.min(4, visible - row * 4);
+      const x = 185 - (rowSize * 21 + (rowSize - 1) * 2) / 2 + (i % 4) * 23;
+      const duck = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      duck.setAttribute('href', '#pato_borracha');
+      duck.setAttribute('x', x);
+      duck.setAttribute('y', 494 - row * 20);
+      duck.setAttribute('width', 21);
+      duck.setAttribute('height', 19);
+      ducks.append(duck);
+    }
+    if (duckCount > visible) {
+      const extra = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      extra.setAttribute('x', 185);
+      extra.setAttribute('y', 450);
+      extra.setAttribute('text-anchor', 'middle');
+      extra.setAttribute('fill', '#fff');
+      extra.setAttribute('font-size', '7');
+      extra.textContent = `+${duckCount - visible}`;
+      ducks.append(extra);
+    }
+  }
   const visualFloor = state.direcao === 2 ? state.andar : Math.max(0, Math.min(4, state.andar + (state.direcao === 0 ? 1 : -1)));
   const target = -92 * visualFloor;
   const previous = Number(lift.dataset.floor ?? state.andar);
@@ -176,6 +207,15 @@ function decorateBuilding(svg) {
   bricks.append(element('path',{d:'M0 0H60M0 20H60M0 0V10M30 0V10M60 0V10M15 10V20M45 10V20M0 20V30M30 20V30M60 20V30M15 30V40M45 30V40',fill:'none',stroke:'#d39a7e','stroke-width':'2'}));
   bricks.append(element('path',{d:'M2 2H28M32 2H58M17 22H43M2 22H28',fill:'none',stroke:'#c77b5b','stroke-width':'.7',opacity:'.65'}));
   defs.append(bricks);
+  const duck=element('symbol',{id:'pato_borracha',viewBox:'0 0 28 24'});
+  duck.append(
+    element('path',{d:'M3 12 Q1 9 3 7 Q6 7 8 11 Q10 12 13 12 Q18 11 22 14 Q27 18 22 21 Q16 24 9 21 Q4 20 3 12Z',fill:'#facc15',stroke:'#a16207','stroke-width':'.8'}),
+    element('circle',{cx:15,cy:8,r:6,fill:'#fde047',stroke:'#ca8a04','stroke-width':'.7'}),
+    element('path',{d:'M18 9 Q23 8 27 10 Q27 12 20 13 L18 11Z',fill:'#fb923c',stroke:'#c2410c','stroke-width':'.6'}),
+    element('path',{d:'M9 15 Q13 12 18 15 Q17 19 12 19 Q9 18 9 15Z',fill:'#eab308'}),
+    element('circle',{cx:17,cy:7,r:1,fill:'#111827'})
+  );
+  defs.append(duck);
   svg.prepend(defs);
   for (let floor=0;floor<5;floor++) {
     svg.querySelector('#vnum_'+floor)?.setAttribute('fill','#fbbf24');
@@ -247,7 +287,8 @@ function decorateBuilding(svg) {
   const base=element('rect',{x:130,y:518,width:110,height:4,rx:1,fill:'#8fa3ae'});
   const interior=svg.querySelector('#cab'); interior.setAttribute('fill','url(#cab-interior)'); interior.setAttribute('stroke','#dce8ed'); interior.setAttribute('stroke-width','3');
   for(const id of ['porta_e','porta_d']) {const door=svg.querySelector('#'+id);door.setAttribute('fill','url(#door-metal)');door.setAttribute('stroke','#637987');door.setAttribute('stroke-width','1.5');}
-  lift.prepend(roof); lift.append(base);
+  const ducks=element('g',{id:'patos_cabine',role:'img','aria-label':'0 patos na cabine','pointer-events':'none'});
+  lift.prepend(roof); lift.append(ducks,base);
   lift.append(element('circle',{id:'cabine_luz',cx:185,cy:455,r:3,fill:'#67e8f9'}));
   svg.querySelector('#peso_ico')?.remove();
 }
@@ -263,7 +304,14 @@ async function init() {
     const buttons = document.createElement('div'); buttons.className='call-buttons';
     if(floor<4) buttons.append(holdButton('▲','subida',floor));
     if(floor>0) buttons.append(holdButton('▼','descida',floor));
-    for (const b of buttons.querySelectorAll('button')) b.setAttribute('aria-label', b.dataset.kind === 'subida' ? 'Chamar elevador para subir' : 'Chamar elevador para descer');
+    for (const b of buttons.querySelectorAll('button')) {
+      const arrow = document.createElement('span');
+      arrow.className = 'call-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = b.textContent;
+      b.replaceChildren(arrow);
+      b.setAttribute('aria-label', b.dataset.kind === 'subida' ? 'Chamar elevador para subir' : 'Chamar elevador para descer');
+    }
     face.append(buttons);
     const captions = document.createElement('div'); captions.className='button-captions';
     if(floor<4) captions.append(Object.assign(document.createElement('span'),{textContent:'SUBIR'}));

@@ -13,22 +13,18 @@ Os códigos são compartilhados entre as telas indicadas. A simulação só fica
 
 Requisitos: Python 3.10+, compilador C (`cc`) e ngrok instalado e autenticado na conta gratuita.
 
-1. Abra um terminal e inicie o túnel:
+Na raiz do projeto, execute um único comando para iniciar o servidor e o túnel:
 
-   ```sh
-   ngrok http 8080
-   ```
+```sh
+./iniciar-servidor.sh
+```
 
-2. Em outro terminal, na pasta do projeto, inicie o servidor:
+O script lê os códigos diretamente da tabela desta página e usa o endereço HTTPS acima. Para usar somente no computador:
 
-   ```sh
-   cd /home/araujo/Projetos/elevador/projeto-metodos-formais
-   export ELEVADOR_CODIGO_PAVIMENTO='ddd550ab'
-   export ELEVADOR_CODIGO_CABINE='d5ed6ebf08d5'
-   export ELEVADOR_ORIGEM='https://uninvited-pod-graveness.ngrok-free.dev'
-   python3 -m web.server --port 8080
-   ```
+```sh
+./iniciar-servidor.sh --local
+```
 
-3. Abra o endereço público acima nos celulares e no painel da cabine. Use o código correspondente da tabela.
+Abra o endereço público acima nos celulares e no painel da cabine. Use o código correspondente da tabela. As variáveis `ELEVADOR_CODIGO_PAVIMENTO`, `ELEVADOR_CODIGO_CABINE`, `ELEVADOR_ORIGEM` e `ELEVADOR_PORTA` podem ser definidas antes de executar o script.
 
-Mantenha os dois terminais e o computador ligados durante a demonstração. Encerre os processos com `Ctrl+C`. Para acessar só no computador, execute o servidor sem definir `ELEVADOR_ORIGEM` e abra http://localhost:8080; mantenha as duas variáveis de código definidas. O túnel público deixa de funcionar quando o computador ou qualquer um dos processos é desligado.
+Mantenha o terminal e o computador ligados durante a demonstração. Encerre os processos com `Ctrl+C`. No modo local, abra http://localhost:8080. O túnel público deixa de funcionar quando o computador ou qualquer um dos processos é desligado.
