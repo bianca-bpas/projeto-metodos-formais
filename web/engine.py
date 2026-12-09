@@ -9,6 +9,8 @@ from concurrent.futures import Future
 
 from .build import LIBRARY
 
+HELD_DOOR_SECONDS_PER_TICK = 10
+
 
 class Rejected(Exception):
     def __init__(self, message, status=400):
@@ -60,6 +62,8 @@ class Engine:
                      'cabine_movimento__atualizar_peso']:
             getattr(self.c, name).argtypes = [C.c_int32]
             getattr(self.c, name).restype = None
+        self.c.cabine_movimento__avancar_tempo_porta.argtypes = [C.c_bool]
+        self.c.cabine_movimento__avancar_tempo_porta.restype = None
         self.c.painel_pedidos__consultar_leds.argtypes = [C.c_int32, *([C.POINTER(C.c_bool)] * 3)]
         self.c.painel_pedidos__consultar_leds.restype = None
         self.c.painel_pedidos__consultar_historico_paradas.argtypes = [C.c_int32, C.POINTER(C.c_int32), C.POINTER(C.c_int32)]
@@ -94,6 +98,7 @@ class Engine:
         self.seen = {}
         self.sequences = {}
         self.motion_remaining = 0
+        self.door_toggle = False
 
     def scalar(self, name, boolean=False):
         return (C.c_bool if boolean else C.c_int32).in_dll(self.c, 'cabine_movimento__' + name).value
@@ -120,6 +125,8 @@ class Engine:
         s['leds_porta'] = {k: C.c_int32.in_dll(self.c, 'elevador__piscando_' + k).value in (4, 2)
                            for k in ['abrir', 'fechar']}
         s['aviso_porta'] = s['segundos_porta_aberta'] > 120
+        if not s['porta_retida']:
+            self.door_toggle = False
         s['historico'] = []
         for pos in range(1, 6):
             floor, count = C.c_int32(), C.c_int32()
@@ -141,7 +148,8 @@ class Engine:
             if not any(v[0] == button for v in self.holds.values()):
                 kind, floor = button
                 if kind == 'reter':
-                    self.c.cabine_movimento__liberar_porta()
+                    if not self.door_toggle:
+                        self.c.cabine_movimento__liberar_porta()
                 else:
                     getattr(self.c, 'painel_pedidos__liberar_' + kind)(floor)
 
@@ -159,6 +167,10 @@ class Engine:
                 self.ended.add(owner)
                 self.release(owner)
         self.c.elevador__passar_tempo()
+        # Accelerate only the held door's timer; movement, buttons and LEDs keep one model step per tick.
+        if self.scalar('porta_retida', True) and self.scalar('porta') == 0:
+            for _ in range(HELD_DOOR_SECONDS_PER_TICK - 1):
+                self.c.cabine_movimento__avancar_tempo_porta(False)
         s = self.publish()
         any_request = any(any(a) for a in s['pedidos'].values())
         enabled = any_request or s['direcao'] != 2 or s['porta'] == 0 or s['sentido_atendimento'] != 2
@@ -195,8 +207,8 @@ class Engine:
         sequence = data.get('sequencia')
         require(type(sequence) is int and 0 < sequence < 2**53, 'Sequência inválida.')
         require(sequence > self.sequences.get((session, client), 0), 'Comando anterior à última liberação.', 409)
-        require(action in ['pressionar', 'soltar', 'heartbeat', 'liberar_todos', 'abrir', 'fechar', 'peso', 'pessoa', 'chave', 'reiniciar'], 'Ação inválida.')
-        if action in ['abrir', 'fechar', 'peso', 'pessoa', 'chave', 'reiniciar']:
+        require(action in ['pressionar', 'soltar', 'heartbeat', 'liberar_todos', 'abrir', 'fechar', 'reter_porta', 'peso', 'pessoa', 'chave', 'reiniciar'], 'Ação inválida.')
+        if action in ['abrir', 'fechar', 'reter_porta', 'peso', 'pessoa', 'chave', 'reiniciar']:
             require(role == 'cabine', 'Permissão da cabine necessária.', 403)
         if action in ['pressionar', 'soltar']:
             kind, floor = data.get('botao'), data.get('andar')
@@ -229,6 +241,24 @@ class Engine:
             self.disconnect(session, client)
         elif action in ['abrir', 'fechar']:
             getattr(self.c, 'elevador__pressionar_' + action)()
+        elif action == 'reter_porta':
+            enabled = data.get('valor')
+            require(type(enabled) is bool, 'Retenção deve ser booleana.')
+            if enabled:
+                require(self.scalar('direcao') == 2 and not self.scalar('manutencao', True),
+                        'Retenção requer cabine parada fora de manutenção.', 409)
+                if self.scalar('porta') != 0:
+                    self.c.elevador__pressionar_abrir()
+                require(self.scalar('porta') == 0, 'Não foi possível abrir a porta para retenção.', 409)
+                self.c.cabine_movimento__segurar_porta()
+                self.door_toggle = True
+            else:
+                self.door_toggle = False
+                for owner, (button, _) in list(self.holds.items()):
+                    if button[0] == 'reter':
+                        self.ended.add(owner)
+                        del self.holds[owner]
+                self.c.cabine_movimento__liberar_porta()
         elif action in ['peso', 'pessoa']:
             if action == 'pessoa':
                 delta = data.get('valor')

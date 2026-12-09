@@ -66,10 +66,10 @@ Um túnel nomeado Cloudflare também pode ser usado se já houver conta e domín
 ## Relógio e gestos
 
 - Uma única fila chama o C, incluindo leituras. O navegador não decide movimentos, cancelamentos ou atendimento.
-- O relógio avança um tick por segundo por padrão, inclusive com porta retida ou manutenção. Configure `--tick-seconds` para desacelerar ou acelerar a demonstração. Atrasos de execução não geram rajadas de ticks para compensar tempo perdido.
+- O relógio avança um tick por segundo por padrão. Enquanto a retenção da porta estiver ativada, somente o contador de porta aberta avança 10 segundos por tick; movimento, botões e LEDs mantêm um passo por tick. Configure `--tick-seconds` para desacelerar ou acelerar a demonstração. Atrasos de execução não geram rajadas de ticks para compensar tempo perdido.
 - O elevador leva cinco ticks (cinco segundos no intervalo padrão) para percorrer cada pavimento. Ao chegar, o C decide a próxima transição; pedidos, cancelamentos, porta e avisos continuam avançando no relógio normal. A animação só interpola a posição entre pavimentos que o C efetivamente atingiu.
 - Na animação, cada 75 kg completos na cabine aparece como um pato de borracha quando a porta está aberta. Adicionar ou remover uma pessoa atualiza os patos em todos os dispositivos; acima de 12, o excedente aparece como número.
-- A porta permanece aberta por três ticks antes de fechar automaticamente; fechar manualmente pode antecipar quando o C permite. Reter exige porta aberta, cabine parada e ausência de manutenção. O aviso aparece no tick **121**, pois o modelo usa `segundos_porta_aberta > 120`.
+- A porta permanece aberta por três ticks antes de fechar automaticamente; fechar manualmente pode antecipar quando o C permite. O botão da cabine ativa ou desativa a retenção com um clique, sem precisar mantê-lo pressionado, e mostra o tempo simulado logo abaixo. Ativar abre a porta se necessário e exige cabine parada fora de manutenção. A retenção continua ativa após trocar de aba ou perder a conexão; desative-a pelo botão ou reinicie a simulação. O aviso aparece quando o contador passa de 120 segundos; com retenção desde zero, isso ocorre no 13º tick, pois o modelo limita o contador a 121. Nos visores da cabine, dos pavimentos e da animação, ele é mostrado apenas pelo ícone de porta aberta.
 - Pressionar e soltar são comandos distintos. A terceira passagem do relógio com botão pressionado tenta cancelar o pedido. Portanto, a duração de parede depende da fase do tick: não é um cronômetro contínuo de três segundos. A preservação do último pedido interno e as piscadas vêm do C.
 - Pressões simultâneas sobre o mesmo botão são agregadas. A segunda pressão não reinicia a contagem; somente a última liberação chama a operação de liberar no C.
 - Cancelamento de toque, perda de foco, aba oculta e saída enviam liberação. Heartbeat ocorre a cada segundo enquanto há pressão. Na perda abrupta da rede, a pressão expira após três segundos sem heartbeat, verificados no próximo tick; até detectar a perda, o C ainda pode processar ticks. Liberar não apaga um pedido ativo.
@@ -93,6 +93,7 @@ POST exige `Content-Type: application/json`, `Origin` igual a `ELEVADOR_ORIGEM` 
 Cada comando inclui `id` único, `cliente` da aba, `sequencia` inteira crescente, `epoca` recebida no estado e `acao`. Ações:
 
 - `pressionar` / `soltar`: `botao` (`interno`, `subida`, `descida`, `reter`), `andar` inteiro válido e `gesto` único para o par pressionar/soltar. Para reter, use andar 0.
+- `reter_porta`: `valor` booleano; ativa ou desativa a retenção sem manter uma pressão. Ativar abre a porta se necessário e exige cabine parada fora de manutenção.
 - `heartbeat` e `liberar_todos`: renovam/liberam as pressões da sessão e aba atuais.
 - `abrir`, `fechar`: operações instantâneas do controlador.
 - `peso`: `valor` inteiro de 0 a 2147483647, somente parado.

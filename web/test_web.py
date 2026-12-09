@@ -51,7 +51,7 @@ class AdapterTests(unittest.TestCase):
     def test_invalid_indices_types_permissions_and_weight(self):
         for kind, floor in [('subida', 4), ('descida', 0), ('interno', -1), ('interno', 5), ('interno', True), ('interno', 1.5)]:
             with self.assertRaises(Rejected): self.press(kind, floor)
-        for action in ['abrir', 'fechar', 'peso', 'chave', 'reiniciar']:
+        for action in ['abrir', 'fechar', 'reter_porta', 'peso', 'chave', 'reiniciar']:
             with self.assertRaises(Rejected): self.command(action, role='pavimento')
         with self.assertRaises(Rejected): self.press('interno', 2, role='pavimento')
         for value in [-1, 2**31, True, 1.5]:
@@ -68,7 +68,7 @@ class AdapterTests(unittest.TestCase):
         self.command('peso', valor=450)
         self.assertEqual(self.tick()['direcao'], 0)
         self.command('chave', valor=True)
-        s = self.tick()
+        s = self.tick(5)
         self.assertEqual(s['andar'], 1)
         self.assertTrue(s['manutencao'])
         self.assertFalse(any(s['pedidos']['interno']))
@@ -109,20 +109,44 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.tick()['porta'], 1)
         self.command('abrir')
         self.press('reter', 0)
-        for _ in range(120):
+        for tick in range(1, 13):
             self.command('heartbeat')
             s = self.tick()
+            self.assertEqual(s['segundos_porta_aberta'], tick * 10)
         self.assertFalse(s['aviso_porta'])
         self.command('heartbeat')
-        self.assertTrue(self.tick()['aviso_porta'])
+        s = self.tick()
+        self.assertEqual(s['segundos_porta_aberta'], 121)
+        self.assertTrue(s['aviso_porta'])
         self.command('fechar')
         self.assertEqual(self.e.call('state')['porta'], 0)
         self.release('reter', 0)
         self.command('fechar')
         self.assertFalse(self.e.call('state')['aviso_porta'])
         self.command('abrir')
+        self.assertEqual(self.tick()['segundos_porta_aberta'], 1)
         self.command('fechar')
         self.assertEqual(self.e.call('state')['porta'], 1)
+
+    def test_toggle_retention_without_held_button(self):
+        with self.assertRaises(Rejected):
+            self.command('reter_porta', valor='true')
+        self.command('reter_porta', valor=True)
+        self.assertEqual(self.e.call('state')['porta'], 0)
+        self.assertTrue(self.e.call('state')['porta_retida'])
+        self.e.call('disconnect', 'tablet')
+        self.assertTrue(self.tick()['porta_retida'])
+        self.assertEqual(self.e.call('state')['segundos_porta_aberta'], 10)
+        self.press('reter', 0)
+        self.release('reter', 0)
+        self.assertTrue(self.e.call('state')['porta_retida'])
+        self.command('fechar')
+        self.assertEqual(self.e.call('state')['porta'], 0)
+        self.command('reter_porta', valor=False)
+        self.assertFalse(self.e.call('state')['porta_retida'])
+        self.command('fechar')
+        self.assertEqual(self.e.call('state')['porta'], 1)
+        self.assertEqual(self.e.call('state')['segundos_porta_aberta'], 0)
 
     def test_duplicate_concurrency_reset_and_old_commands(self):
         data = dict(id='same', cliente='x', sequencia=1, epoca=self.e.call('state')['epoca'],

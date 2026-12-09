@@ -37,9 +37,16 @@ function accept(next) {
   if (state && next.epoca === state.epoca && next.revisao < state.revisao) return;
   if (state && next.epoca !== state.epoca) { held.clear(); generation++; }
   state = next;
-  $('display').textContent = `${state.andar === 0 ? 'T' : state.andar} ${['↑','↓',''][state.direcao]}`;
-  $('display').setAttribute('aria-label', `Elevador no ${state.andar === 0 ? 'térreo' : 'pavimento '+state.andar}, ${['subindo','descendo','parado'][state.direcao]}`);
-  $('warnings').textContent = [state.aviso_porta && 'Porta aberta há mais de 120 segundos', state.porta_retida && 'Porta retida'].filter(Boolean).join(' · ');
+  const direction = ['↑','↓',cabin && !state.aviso_porta ? '■' : ''][state.direcao];
+  ($('display-value') || $('display')).textContent = `${state.andar === 0 ? 'T' : state.andar}${direction ? ` ${direction}` : ''}`;
+  $('display').setAttribute('aria-label', `Elevador no ${state.andar === 0 ? 'térreo' : 'pavimento '+state.andar}, ${['subindo','descendo','parado'][state.direcao]}${state.aviso_porta ? ', porta aberta há mais de 120 segundos' : ''}`);
+  const doorWarningIcon = $('door-warning-icon');
+  if (doorWarningIcon) doorWarningIcon.hidden = !state.aviso_porta;
+  $('warnings').textContent = [
+    !cabin && floor === null && state.aviso_porta && 'Porta aberta há mais de 120 segundos',
+    state.porta_retida && 'Porta retida'
+  ].filter(Boolean).join(' · ');
+  $('warnings').hidden = !$('warnings').textContent;
   for (const [id, active, label] of [
     ['weight-indicator', state.limite_peso_atingido, state.limite_peso_atingido ? 'Sobrecarga: limite de 450 kg' : 'Peso dentro do limite de 450 kg'],
     ['maintenance-indicator', state.manutencao || state.manutencao_pendente, state.manutencao ? 'Em manutenção' : state.manutencao_pendente ? 'Manutenção após a próxima parada' : 'Manutenção desativada']
@@ -176,9 +183,10 @@ function renderBuilding() {
   for(let i=0;i<5;i++) {
     get(`vnum_${i}`).textContent=state.andar;
     get(`vdir_${i}`).textContent=['↑','↓','■'][state.direcao];
+    get(`vdir_${i}`).setAttribute('visibility',state.aviso_porta?'hidden':'visible');
     get(`aviso_manut_${i}`).setAttribute('visibility',(state.manutencao||state.manutencao_pendente)?'visible':'hidden');
     get(`aviso_peso_${i}`).setAttribute('visibility',state.limite_peso_atingido?'visible':'hidden');
-    get(`aviso_porta_${i}`).textContent=state.aviso_porta?'Porta > 120 s':'';
+    get(`aviso_porta_visor_${i}`).setAttribute('visibility',state.aviso_porta?'visible':'hidden');
     for(const [k,prefix] of [['subida','up'],['descida','dn']]) {
       const led=get(`ext_${prefix}_${i}`);
       if(led) {
@@ -220,6 +228,14 @@ function decorateBuilding(svg) {
   for (let floor=0;floor<5;floor++) {
     svg.querySelector('#vnum_'+floor)?.setAttribute('fill','#fbbf24');
     svg.querySelector('#vdir_'+floor)?.setAttribute('fill','#fbbf24');
+    svg.querySelector('#aviso_porta_'+floor)?.remove();
+    const icon=element('svg',{id:`aviso_porta_visor_${floor}`,x:91,y:471-floor*92,width:18,height:20,viewBox:'0 0 32 32',visibility:'hidden',role:'img','aria-label':'Porta aberta há mais de 120 segundos','pointer-events':'none'});
+    icon.append(
+      element('path',{d:'M4 3h17v26H4z',fill:'none',stroke:'#fbbf24','stroke-width':'2.4','stroke-linejoin':'round'}),
+      element('path',{d:'M21 3 29 7v20l-8 2z',fill:'#fbbf2433',stroke:'#fbbf24','stroke-width':'2.4','stroke-linejoin':'round'}),
+      element('circle',{cx:25,cy:17,r:1.3,fill:'#fbbf24'})
+    );
+    svg.append(icon);
   }
   svg.setAttribute('viewBox','15 48 425 490');
   const facade=element('g',{id:'fachada'});
@@ -292,6 +308,14 @@ function decorateBuilding(svg) {
   lift.append(element('circle',{id:'cabine_luz',cx:185,cy:455,r:3,fill:'#67e8f9'}));
   svg.querySelector('#peso_ico')?.remove();
 }
+function setupDoorWarning() {
+  const value = document.createElement('span'); value.id = 'display-value';
+  const icon = document.createElement('span'); icon.id = 'door-warning-icon'; icon.className = 'door-warning-icon'; icon.hidden = true;
+  icon.setAttribute('aria-hidden', 'true');
+  icon.title = 'Porta aberta há mais de 120 segundos';
+  icon.innerHTML = '<svg viewBox="0 0 32 32"><path d="M4 3h17v26H4z"/><path class="door-leaf" d="M21 3 29 7v20l-8 2z"/><circle cx="25" cy="17" r="1"/></svg>';
+  $('display').replaceChildren(value, icon);
+}
 async function init() {
   if(path === '/') { $('home').hidden=false; $('connection').hidden=true; return; }
   $('title').textContent = simulation ? 'Controle da simulação' : cabin ? 'Painel da cabine' : floor !== null ? (floor === 0 ? 'Térreo' : `Pavimento ${floor}`) : 'Prédio ao vivo';
@@ -336,6 +360,7 @@ async function init() {
     decorateBuilding(buildingSvg);
     $('building').append(buildingSvg);
   }
+  if(cabin || floor !== null) setupDoorWarning();
   const indicators=document.createElement('div'); indicators.className='panel-indicators';
   indicators.innerHTML='<span id="weight-indicator" class="panel-indicator weight-indicator" role="img" aria-label="Peso" title="Peso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V5a3 3 0 0 1 6 0v2M6 7h12l3 14H3Z"/><text x="12" y="17" text-anchor="middle">kg</text></svg></span><span id="maintenance-indicator" class="panel-indicator" role="img" aria-label="Manutenção" title="Manutenção"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3a6 6 0 0 0-5 8L3 17a3 3 0 0 0 4 4l6-6a6 6 0 0 0 8-7l-4 4-4-4 4-4Z"/></svg></span>';
   if(floor !== null) document.querySelector('.call-panel').append(indicators);

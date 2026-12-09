@@ -22,7 +22,13 @@ export function setup(root) {
   const captions=document.createElement('div'); captions.className='door-captions';
   captions.innerHTML='<span>ABRIR</span><span>FECHAR</span>';
   root.append(controls,captions);
-  const hold=holdButton('Manter porta aberta','reter',0); hold.className='cabin-hold'; root.append(hold);
+  const hold=document.createElement('button'); hold.className='cabin-hold'; hold.type='button';
+  hold.textContent='Ativar retenção da porta';
+  hold.setAttribute('aria-pressed','false');
+  hold.onclick=()=>command({acao:'reter_porta',valor:hold.getAttribute('aria-pressed')!=='true'});
+  const timer=document.createElement('div'); timer.className='cabin-door-timer';
+  timer.innerHTML='<span>Tempo de porta aberta</span><strong role="timer" aria-live="off">00:00</strong>';
+  root.append(hold,timer);
   const simulation=document.createElement('section'); simulation.className='simulation-section';
   simulation.setAttribute('aria-labelledby','simulation-heading');
   const heading=document.createElement('h2'); heading.id='simulation-heading'; heading.textContent='Controle da simulação';
@@ -30,7 +36,17 @@ export function setup(root) {
   simulation.append(heading,simulationControls,document.getElementById('details'));
   panel.append(simulation);
   const renderSimulation=setupSimulation(simulationControls, false);
-  return state=>{ open.classList.toggle('flash',state.leds_porta.abrir); close.classList.toggle('flash',state.leds_porta.fechar); renderSimulation(state); };
+  return state=>{
+    open.classList.toggle('flash',state.leds_porta.abrir);
+    close.classList.toggle('flash',state.leds_porta.fechar);
+    hold.textContent=state.porta_retida?'Desativar retenção da porta':'Ativar retenção da porta';
+    hold.setAttribute('aria-pressed',String(state.porta_retida));
+    hold.classList.toggle('active',state.porta_retida);
+    hold.title=!state.porta_retida?'Abre a porta, se necessário, e mantém a retenção ativa até o próximo clique':'';
+    const seconds=state.segundos_porta_aberta;
+    timer.querySelector('strong').textContent=state.aviso_porta?'02:01+':`${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+    renderSimulation(state);
+  };
 }
 
 export function setupSimulation(root, standalone=true) {

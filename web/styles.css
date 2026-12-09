@@ -81,6 +81,10 @@
   .button-captions, .door-captions { @apply flex justify-center gap-6 text-center text-[10px] font-bold tracking-widest sm:gap-9; }
   .button-captions span, .door-captions span { @apply w-20 sm:w-24; }
   .floor-panel #display { @apply rounded-xl border-[6px] border-slate-700 bg-slate-950 p-5 text-center font-mono text-5xl text-amber-400; }
+  .floor-panel #display, .cabin-panel #display { @apply flex items-center justify-center gap-3; }
+  .door-warning-icon { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-amber-400/70 bg-amber-400/15 text-amber-300 sm:size-12; }
+  .door-warning-icon svg { @apply size-8; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .door-warning-icon .door-leaf { fill:currentColor; fill-opacity:.2; }
   .cabin-badge { @apply mb-5 text-center text-xs font-bold tracking-widest text-slate-600; }
   .cabin-panel #display { @apply text-5xl sm:text-6xl; }
   .cabin-panel #warnings { @apply mt-3 text-center text-sm text-orange-900; }
@@ -88,7 +92,10 @@
   .cabin-panel .cabin-destinations button:last-child { grid-column:1 / -1; justify-self:center; }
   .cabin-panel .cabin-doors { @apply border-t border-slate-400 pt-6; }
   .cabin-panel .cabin-doors button { @apply text-base sm:text-lg; }
-  .cabin-panel .cabin-hold { @apply mx-auto my-6 block w-full max-w-72 text-sm; }
+  .cabin-panel .cabin-hold { @apply mx-auto mt-6 block w-full max-w-72 text-sm; }
+  .cabin-door-timer { @apply mx-auto mb-6 mt-3 flex max-w-72 flex-col items-center rounded-xl border border-slate-500/70 bg-slate-950/80 px-4 py-3 text-center; }
+  .cabin-door-timer span { @apply text-xs font-semibold uppercase tracking-wider text-slate-300; }
+  .cabin-door-timer strong { @apply font-mono text-2xl tabular-nums text-amber-300; }
   .cabin-service { @apply mt-6 border-t border-slate-400 pt-4 text-sm; }
   .cabin-service summary { @apply min-h-12 cursor-pointer py-3; }
   .service-controls { @apply pt-3; }
