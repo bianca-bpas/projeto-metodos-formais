@@ -1,5 +1,9 @@
 # Auditoria dos requisitos — controle de elevador
 
+## Validação da implementação C — 2026-12-08
+
+Ver [testes reproduzíveis e limites](../verificacao/c/README.md): 40.960 conjuntos fixos e cenários dirigidos passaram. HLR-010 preserva varredura e escolha local, sem ótimo global. As descrições de representação e resultados nas seções históricas abaixo não devem ser tomadas como descrição das fontes atuais de `implementacao/`.
+
 ## Atualização da animação — 2026-11-25
 
 A retenção ambiental, a continuidade do contador e a entrega confirmada dos eventos

@@ -11,3 +11,9 @@
 __pycache__/
 *.trace
 *.log
+# Base isolada para reproducao das provas atuais
+/.atelier-validacao/
+
+# Biblioteca local do servidor web
+/web/build/
+/web/node_modules/

@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Elevador compartilhado</title><link rel="stylesheet" href="/static/style.css"><script type="module" src="/static/common.js"></script></head>
+<body><main><header><a href="/">Elevador compartilhado</a><button id="logout" hidden>Sair</button></header><h1 id="title">Uma cabine, cinco pavimentos</h1>
+<nav id="home" hidden><a href="/pavimento/0">Térreo</a><a href="/pavimento/1">Pavimento 1</a><a href="/pavimento/2">Pavimento 2</a><a href="/pavimento/3">Pavimento 3</a><a href="/pavimento/4">Pavimento 4</a><a href="/cabine">Painel da cabine</a><a href="/simulacao">Controle da simulação</a><a href="/animacao">Animação</a></nav>
+<form id="login" hidden><label>Código de acesso <input id="code" type="password" autocomplete="current-password" required maxlength="200"></label><button>Entrar</button></form>
+<p id="connection" role="status">Conectando…</p><p id="error" role="alert"></p>
+<section id="panel" hidden><div id="display" class="display" aria-live="polite"></div><p id="warnings" role="status"></p><div id="controls"></div><div id="building" aria-label="Animação do elevador"></div><p id="details"></p><p class="hint">Para cancelar um pedido, mantenha o próprio botão pressionado por três ticks. A contagem é discretizada em segundos; o último destino interno é preservado.</p></section>
+</main></body></html>

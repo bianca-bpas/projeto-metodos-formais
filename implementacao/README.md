@@ -63,19 +63,6 @@ O painel utiliza refinamento direto, `painel_pedidos.mch` → `painel_pedidos_i.
 
 ## Estado das demonstrações
 
-Resultados da versão atual, conforme os relatórios de prova do Atelier B:
+A execução de 2026-12-08 demonstrou **2.255/2.387 obrigações (94,47%)**. Restam 47 em `painel_pedidos_i` e 85 em `elevador_i`; os demais seis componentes ficaram sem pendências. Tipagem e geração de obrigações passaram. Consulte [resultado, método e limites](../provas/implementacao/README.md).
 
-| Componente | POs | Demonstradas | Pendentes |
-|---|---:|---:|---:|
-| `configuracao` | 0 | 0 | 0 |
-| `configuracao_i` | 3 | 3 | 0 |
-| `cabine_movimento` | 132 | 132 | 0 |
-| `cabine_movimento_i` | 53 | 53 | 0 |
-| `elevador` | 381 | 381 | 0 |
-| `painel_pedidos` | 408 | 408 | 0 |
-| `painel_pedidos_i` | 1038 | 986 | 52 |
-| **Total** | **2015** | **1963** | **52** |
-
-Foram demonstradas **97,42%** das obrigações de prova contabilizadas. As 52 pendências estão exclusivamente em `painel_pedidos_i.imp`. A máquina `animacao` não está incluída na contagem, pois não há relatório de prova atualizado para ela nesta coleta.
-
-As implementações de configuração, cabine e painel estão disponíveis. A implementação do controlador (`elevador_i.imp`) ainda não foi concluída. A representação concreta visa à compatibilidade com B0 e C, mas a geração de C não é certificada pelos relatórios de prova.
+O controlador `elevador_i.imp` e os quatro módulos C estão presentes. A [validação C](../verificacao/c/README.md) passou para 40.960 conjuntos fixos e cenários dirigidos. A cadeia de refinamento ainda não está integralmente demonstrada. HLR-010 implementa varredura e escolha local; não garante menor percurso global.

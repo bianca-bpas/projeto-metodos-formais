@@ -1,0 +1,153 @@
+@import "tailwindcss" source("./static");
+
+@layer base {
+  :root { color-scheme: dark; }
+  body { @apply m-0 bg-slate-950 font-sans text-slate-100 antialiased; }
+  main { @apply mx-auto w-full max-w-5xl px-4 py-5 sm:px-8 sm:py-8; }
+  header { @apply flex flex-wrap items-center justify-between gap-3; }
+  a { @apply text-blue-200 underline-offset-4 hover:underline; }
+  h1 { @apply my-6 text-2xl font-semibold tracking-tight sm:text-3xl; }
+  button { @apply min-h-12 cursor-pointer touch-none select-none rounded-xl border-2 border-slate-500 bg-slate-700 px-5 py-3 text-base text-white disabled:cursor-default disabled:opacity-40; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { @apply outline-2 outline-offset-4 outline-amber-400; }
+  input { @apply w-full min-w-0 rounded-lg border border-slate-500 bg-slate-900 p-3 text-base text-white; }
+  label { @apply my-4 block; }
+  form { @apply my-5; }
+  [hidden] { display: none !important; }
+}
+@layer components {
+  #home { @apply grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3; }
+  #home a { @apply rounded-xl border border-slate-600 bg-slate-800 p-5; }
+  #login { @apply max-w-md; }
+  #connection { @apply my-4 text-sm text-slate-300; }
+  #error, #warnings { @apply min-h-6 text-amber-300; }
+  #details, .hint { @apply my-4 text-sm leading-relaxed text-slate-400; overflow-wrap:anywhere; }
+  .display { @apply rounded-2xl bg-black p-5 text-3xl text-lime-300 tabular-nums sm:text-5xl; }
+  .panel-indicators { @apply my-3 flex justify-center gap-5; }
+  .panel-indicator { @apply flex size-11 items-center justify-center rounded-lg bg-slate-900 text-slate-600; }
+  .panel-indicator svg { @apply size-7; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .panel-indicator text { fill:currentColor; stroke:none; font:bold 8px sans-serif; }
+  .panel-indicator.lit { @apply text-amber-400; box-shadow:0 0 12px #fbbf2440; }
+  .weight-indicator.lit { @apply text-red-400; box-shadow:0 0 12px #f8717140; }
+  .buttons { @apply my-5 flex flex-wrap gap-3; }
+  button.active { @apply border-lime-200 bg-lime-300 text-lime-950; }
+  button.held { @apply outline-2 outline-offset-2 outline-white; }
+  button.flash { @apply bg-amber-400 text-amber-950; }
+  .danger { @apply border-red-400; }
+  #building svg { @apply mx-auto h-auto max-h-[650px] w-full pointer-events-none; }
+  #building #porta_e, #building #porta_d { transition:width .25s,x .25s; }
+  .floor-panel, .cabin-panel { @apply mx-auto my-6 w-full max-w-md sm:my-10; }
+  .call-panel, .cabin-plate {
+    @apply rounded-3xl border border-white/80 px-4 py-6 text-slate-800 sm:px-8 sm:py-8;
+    background:linear-gradient(110deg,#a6abb2,#e8eaec 24%,#bdc1c6 60%,#e0e2e5);
+    box-shadow:inset 0 2px 2px #fff,0 18px 45px #0008;
+  }
+  .floor-screen, .cabin-panel #display {
+    @apply mx-auto rounded-xl border-[6px] border-slate-700 bg-slate-950 p-4 text-center font-mono text-amber-400;
+    box-shadow:inset 0 0 16px #000,0 2px 2px #fff;
+    text-shadow:0 0 12px #ffad3350;
+  }
+  .floor-screen { @apply flex min-h-28 max-w-72 items-center justify-center gap-4; }
+  .floor-screen strong { @apply text-5xl; }
+  .screen-label { @apply text-[10px] tracking-widest text-slate-400; }
+  .screen-arrow { @apply text-4xl; }
+  .panel-instruction { @apply mt-6 text-center text-sm text-slate-600; }
+  .call-buttons, .cabin-panel .cabin-doors { @apply my-5 flex justify-center gap-6 sm:gap-9; }
+  .floor-panel .call-buttons { @apply my-5 flex-col items-center gap-4; }
+  .floor-panel .call-buttons button { @apply h-14 w-14 text-4xl sm:h-16 sm:w-16; }
+  .floor-panel .call-buttons button.active {
+    border-color:#a8e26f;
+    color:var(--color-slate-700);
+    background:radial-gradient(circle at 35% 28%,#fafafa,#d6d8db 58%,#969ba1);
+    box-shadow:0 0 0 2px #a8e26f,0 0 12px #a8e26f99,inset 0 3px 4px white,0 5px 0 #60666d,0 8px 10px #0004;
+  }
+  .floor-panel .button-captions { @apply flex-col items-center gap-3; }
+  .floor-panel .button-captions span { @apply w-auto; }
+  .floor-panel .panel-indicators { @apply mt-5; }
+  .call-buttons button, .cabin-panel .cabin-destinations button, .cabin-panel .cabin-doors button {
+    @apply h-20 w-20 shrink-0 rounded-full border-[5px] border-slate-500 p-0 font-mono text-3xl font-semibold text-slate-700 sm:h-24 sm:w-24;
+    background:radial-gradient(circle at 35% 28%,#fafafa,#d6d8db 58%,#969ba1);
+    box-shadow:inset 0 3px 4px white,0 5px 0 #60666d,0 8px 10px #0004;
+  }
+  .call-buttons button { @apply text-5xl; }
+  .call-buttons button.active, .cabin-panel .buttons button.active, .cabin-panel .buttons button.flash, .call-buttons button.flash {
+    @apply border-amber-700 text-amber-950;
+    background:radial-gradient(circle at 35% 28%,#fff6c7,#f9c64b 65%,#c88417);
+    box-shadow:0 0 18px #ffbf37a0,0 5px 0 #7b5614;
+  }
+  .call-buttons button:active, .call-buttons button.held, .cabin-panel .buttons button:active, .cabin-panel .buttons button.held {
+    transform:translateY(3px); box-shadow:inset 0 2px 5px #777,0 2px 0 #60666d;
+  }
+  .button-captions, .door-captions { @apply flex justify-center gap-6 text-center text-[10px] font-bold tracking-widest sm:gap-9; }
+  .button-captions span, .door-captions span { @apply w-20 sm:w-24; }
+  .floor-panel #display { @apply rounded-xl border-[6px] border-slate-700 bg-slate-950 p-5 text-center font-mono text-5xl text-amber-400; }
+  .cabin-badge { @apply mb-5 text-center text-xs font-bold tracking-widest text-slate-600; }
+  .cabin-panel #display { @apply text-5xl sm:text-6xl; }
+  .cabin-panel #warnings { @apply mt-3 text-center text-sm text-orange-900; }
+  .cabin-panel .cabin-destinations { @apply mx-auto my-7 flex w-fit flex-col items-center gap-4; }
+  .cabin-panel .cabin-doors { @apply border-t border-slate-400 pt-6; }
+  .cabin-panel .cabin-doors button { @apply text-base sm:text-lg; }
+  .cabin-panel .cabin-hold { @apply mx-auto my-6 block w-full max-w-72 text-sm; }
+  .cabin-service { @apply mt-6 border-t border-slate-400 pt-4 text-sm; }
+  .cabin-service summary { @apply min-h-12 cursor-pointer py-3; }
+  .service-controls { @apply pt-3; }
+  .simulation-section { @apply mt-8 rounded-3xl border border-white/80 p-4 text-slate-800 sm:p-6; background:linear-gradient(112deg,#8d939a 0%,#e4e7e9 16%,#b6bbc0 40%,#eef0f1 54%,#a8afb6 78%,#d7dadd 100%); box-shadow:inset 0 3px 3px #fff,inset 0 -4px 8px #66717d80,0 18px 45px #0008; }
+  .simulation-section h2 { @apply mb-3 text-xl font-semibold text-slate-100; }
+  .simulation-section h2 { @apply text-slate-800; }
+  .simulation-controls { @apply space-y-4; }
+  .sim-overview { @apply grid grid-cols-3 gap-2; }
+  .sim-overview > div { @apply min-w-0 rounded-xl border border-slate-700/60 bg-slate-800/50 px-2 py-3 text-center; }
+  .sim-overview span { @apply block text-[10px] uppercase tracking-widest text-slate-400; }
+  .sim-overview strong { @apply mt-1 block text-sm font-semibold text-slate-100 sm:text-base; }
+  .sim-card { @apply rounded-2xl border border-slate-500/70 bg-slate-900/90 p-4 text-slate-100 sm:p-5; box-shadow:inset 0 1px 3px #fff3,0 5px 12px #0003; }
+  .sim-card h3 { @apply text-sm font-semibold text-slate-100; }
+  .sim-card-heading { @apply flex flex-wrap items-center justify-between gap-2; }
+  .sim-badge { @apply rounded-full border border-slate-600 bg-slate-700/50 px-2 py-1 text-[10px] font-semibold text-slate-300; }
+  .sim-weight { @apply my-4 flex items-baseline gap-2 text-slate-300; }
+  .sim-weight strong { @apply text-4xl font-light tracking-tight text-white tabular-nums; }
+  .sim-weight small { @apply ml-1 text-xs text-slate-500; }
+  .sim-meter { @apply block h-3 w-full; }
+  .sim-meter::-webkit-meter-bar { background:#334155; border:0; border-radius:10px; }
+  .sim-meter::-webkit-meter-optimum-value { background:#38bdf8; border-radius:10px; }
+  .sim-meter::-moz-meter-bar { background:#38bdf8; }
+  .overloaded .sim-meter::-webkit-meter-optimum-value { background:#f87171; }
+  .overloaded .sim-badge { @apply border-red-400/40 bg-red-400/10 text-red-300; }
+  .maintenance-on .sim-badge { @apply border-amber-400/40 bg-amber-400/10 text-amber-300; }
+  .sim-description { @apply my-3 text-xs leading-relaxed text-slate-400; }
+  .simulation-controls form { @apply mb-0 mt-4; }
+  .simulation-controls label { @apply mb-3 mt-0 text-xs text-slate-400; }
+  .simulation-controls input { @apply border-slate-600 bg-slate-950/60; }
+  .simulation-controls .sim-primary { @apply border-sky-400 bg-sky-400 font-semibold text-slate-950 hover:bg-sky-300; }
+  .simulation-controls .sim-secondary { @apply border-slate-600 bg-slate-700/60 hover:bg-slate-700; }
+  .simulation-controls .danger { @apply border-red-400/40 bg-red-400/5 text-red-300 hover:bg-red-400/15; }
+  .cabin-panel { @apply max-w-5xl md:grid md:grid-cols-2 md:items-start md:gap-x-6; }
+  .cabin-panel .cabin-plate { @apply md:col-start-1 md:row-start-1; }
+  .cabin-panel .simulation-section { @apply md:col-start-2 md:row-span-2 md:row-start-1 md:mt-0; }
+  .cabin-panel > .hint { @apply md:col-start-1 md:row-start-2; }
+  .cabin-panel > #building { @apply hidden; }
+  .service-controls button { @apply w-full text-sm; }
+  .service-controls input { @apply mt-2; }
+  .floor-panel #details, .cabin-panel #details, .floor-panel .hint, .cabin-panel .hint { @apply text-center text-xs; }
+  .animation-page { background:radial-gradient(circle at 50% 15%,#38424b,#11171e 65%,#080b0f); }
+  .animation-page main { @apply max-w-none px-2 py-2 sm:px-4; }
+  .animation-page main > header, .animation-page #title, .animation-page #panel > #display, .animation-page #panel > .panel-indicators, .animation-page #panel > #warnings, .animation-page #panel > #details, .animation-page #panel > .hint { @apply hidden; }
+  .animation-page #connection, .animation-page #error { @apply mx-auto max-w-[75vh] text-center; }
+  .animation-panel { @apply mx-auto w-full; max-width:min(100vw,75vh); }
+  .animation-stage { @apply relative flex flex-col overflow-hidden rounded-[2rem] border border-white/80 p-4 text-slate-800 sm:p-6; aspect-ratio:3/4; background:linear-gradient(112deg,#8d939a 0%,#e4e7e9 16%,#b6bbc0 40%,#eef0f1 54%,#a8afb6 78%,#d7dadd 100%); box-shadow:inset 0 3px 3px #fff, inset 0 -4px 8px #66717d80,0 18px 50px #000a; }
+  .animation-top { @apply flex items-start justify-between gap-3; }
+  .animation-kicker { @apply text-[10px] font-bold tracking-[.2em] text-slate-600 sm:text-xs; }
+  .animation-top h2 { @apply m-0 text-xl font-black tracking-wider text-slate-900 sm:text-3xl; }
+  .animation-live { @apply flex items-center gap-2 rounded-full border border-emerald-700/30 bg-emerald-900/10 px-3 py-2 text-[10px] font-bold tracking-widest text-emerald-900; }
+  .animation-dot { @apply size-2 rounded-full bg-emerald-500; box-shadow:0 0 12px #10b981; }
+  .animation-metrics { @apply mt-4 flex items-end justify-between rounded-xl border-[7px] border-slate-700 bg-slate-950 px-4 py-2 sm:px-6 sm:py-3; box-shadow:inset 0 0 20px #000,0 2px 2px #fff; }
+  .animation-number { @apply flex items-end gap-3; }
+  .animation-number small { @apply mb-2 text-[10px] font-bold tracking-widest text-slate-400; }
+  .animation-number strong { @apply font-mono text-5xl leading-none text-amber-400 sm:text-7xl; text-shadow:0 0 22px #fbbf2470; }
+  .animation-motion { @apply flex flex-col items-end gap-1 text-right; }
+  .animation-motion strong { @apply text-xs font-bold tracking-wider text-sky-300 sm:text-base; }
+  .animation-motion span { @apply text-[10px] tracking-widest text-slate-400 sm:text-xs; }
+  .animation-stage #building { @apply my-3 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border-[6px] border-slate-700 bg-[#1b1e24]; box-shadow:inset 0 0 25px #000,0 2px 2px #fff; }
+  .animation-stage #building svg { @apply block h-full w-full max-h-none; }
+  .animation-stage #cabine_animada { filter:drop-shadow(0 0 9px #7dd3fc88); }
+  .animation-footer { @apply flex justify-between gap-2 border-t border-slate-500/70 pt-3 text-[10px] font-semibold tracking-wider text-slate-700 sm:text-sm; }
+  .animation-footer strong { @apply text-slate-900; }
+}

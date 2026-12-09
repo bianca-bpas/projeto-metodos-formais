@@ -89,3 +89,11 @@ O controle **Segurar porta**, os tempos simulados e os roteiros estão em
 [elevador/README.md](elevador/README.md). Evidências da revisão de 2026-11-25
 ficam em [verificacao/animacao](verificacao/animacao/README.md), separadas dos
 resultados históricos acima. HLR-010 não foi alterado.
+
+## Simulação compartilhada pelo navegador
+
+A pasta [`web/`](web/README.md) executa os quatro módulos C em um servidor Python
+com sessões, API e SSE. Celulares usam `/pavimento/0` a `/pavimento/4`, o tablet
+usa `/cabine` e a visualização usa `/animacao`. Todos compartilham a mesma cabine.
+O guia inclui compilação, códigos por variáveis de ambiente, testes e acesso
+HTTPS pelo plano gratuito do ngrok, sem comprar domínio.

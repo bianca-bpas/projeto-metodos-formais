@@ -1,0 +1,12 @@
+op validacao_implementacao_20261208
+po painel_pedidos_i 0
+pr painel_pedidos_i 1
+us painel_pedidos_i
+po elevador 0
+pr elevador 1
+us elevador
+po elevador_i 0
+pr elevador_i 1
+us elevador_i
+sg
+q

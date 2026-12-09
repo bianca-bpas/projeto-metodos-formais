@@ -1,0 +1,36 @@
+crp validacao_implementacao_20261208 /home/araujo/Projetos/elevador/projeto-metodos-formais/.atelier-validacao/bdp /home/araujo/Projetos/elevador/projeto-metodos-formais/.atelier-validacao/lang
+op validacao_implementacao_20261208
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/configuracao.mch
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/configuracao_i.imp
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/cabine_movimento.mch
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/cabine_movimento_i.imp
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/painel_pedidos.mch
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/painel_pedidos_i.imp
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/elevador.mch
+af /home/araujo/Projetos/elevador/projeto-metodos-formais/implementacao/elevador_i.imp
+po configuracao 0
+pr configuracao 3
+us configuracao
+po configuracao_i 0
+pr configuracao_i 3
+us configuracao_i
+po cabine_movimento 0
+pr cabine_movimento 3
+us cabine_movimento
+po cabine_movimento_i 0
+pr cabine_movimento_i 3
+us cabine_movimento_i
+po painel_pedidos 0
+pr painel_pedidos 3
+us painel_pedidos
+po painel_pedidos_i 0
+pr painel_pedidos_i 3
+us painel_pedidos_i
+po elevador 0
+pr elevador 3
+us elevador
+po elevador_i 0
+pr elevador_i 3
+us elevador_i
+sg
+q
